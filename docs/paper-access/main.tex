@@ -472,6 +472,45 @@ iterations; 100\,000 hands per value.}
 \end{tabular}
 \end{table}
 
+\subsection{Compute}
+\label{sec:results-compute}
+Table~\ref{tab:compute} sets the cost of our strongest blueprint beside the published cost of
+Pluribus~\cite{brown2019}. Building the 200-bucket abstraction took 263~s and training for
+$6\times10^7$ iterations took 441~s, both on all twelve cores: about 2.4 core-hours in all,
+roughly 5\,000 times less than the 12\,400 core-hours of the Pluribus blueprint. At the cloud
+rate implied by Pluribus's own estimate (about US\$144 for its blueprint) our blueprint would cost
+about three cents.
+
+The comparison is of cost, not of strength. Pluribus plays six-player NLHE, a far larger game,
+and beat professionals; our agent plays heads-up and has not yet been measured against outside
+opponents (Section~\ref{sec:limits}). What the numbers show is that the full pipeline, including
+the diagnosis and the fix of its largest leak, fits on hardware that a student owns.
+
+\begin{table}[t]
+\caption{Training and Play Cost of Our Blueprint and of Pluribus}
+\label{tab:compute}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lll}
+\hline
+ & Ours & Pluribus~\cite{brown2019} \\
+\hline
+Game & Heads-up, 100\,bb & Six-player, 100\,bb \\
+Training hardware & 1 laptop, 12 cores & 1 server, 64 cores \\
+Training time & 12 min & 8 days \\
+Training compute & 2.4 core-hours & 12\,400 core-hours \\
+Training memory & 1.1\,GB table & $<512$\,GB \\
+Strategy files & 99\,MB $+$ 137\,MB & \pending{size} \\
+Play hardware & 1 core & 2 CPUs (28 cores) \\
+Play memory & \pending{measure} & $<128$\,GB \\
+Time per decision & \pending{median, 99th pct.} & \pending{published value} \\
+\hline
+\multicolumn{3}{p{0.9\columnwidth}}{\footnotesize Ours: Apple M3 Pro, abstraction plus
+$6\times10^7$ iterations. Pluribus figures as published; its blueprint was refined by search
+during play.}
+\end{tabular}
+\end{table}
+
 \subsection{Opponent Adaptation}
 \label{sec:results-adaptation}
 Table~\ref{tab:adapt} reports heads-up matches of the Expert agent (the 60-million-iteration
