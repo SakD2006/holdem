@@ -29,7 +29,7 @@ P1 = it moves the score a lot, P2 = polish.
 
 ## Part A. Fix what is already wrong or missing in the draft (P0, do first)
 
-- [ ] **A1. Say which results use duplicate deals.** §V-A says matches are duplicate. That is
+- [x] **A1. Say which results use duplicate deals.** §V-A says matches are duplicate. That is
   true for trainer matches (`trainer/src/holdem/play.rs`), but not for the Java arena behind
   Table V. (S)
   Done when: §V-A says which tables are duplicate and which are not, and Table V's caption says so.
@@ -39,13 +39,13 @@ P1 = it moves the score a lot, P2 = polish.
   the layer's decision to Rust or add an LBR driver in Java over the existing port. (M)
   Done when: a table shows "blueprint LBR" and "adaptive LBR per model" with intervals, and the
   text states the safety cost in mbb/hand.
-- [ ] **A3. Give intervals for every cell of the trade-off table** (Table VI), and list the hands
+- [x] **A3. Give intervals for every cell of the trade-off table** (Table VI), and list the hands
   per cell. (S)
 - [ ] **A4. Fill the placeholders.** Write the funding line, set the repository to public with a
   tagged release, and finish the AI-use statement (IEEE requires disclosure of AI-generated text,
   and says where). Write the biography: B.Tech. branch, VIT Vellore, research interests. Add the
   photo and ORCID. (S)
-- [ ] **A5. Check every reference against the original paper.** Check authors, title, venue,
+- [x] **A5. Check every reference against the original paper.** Check authors, title, venue,
   year, pages and DOI; add a DOI wherever one exists. (S)
 
 ## Part B. Outside strength: Slumbot (P0, the headline)
@@ -261,3 +261,5 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 | Date | Item | Result |
 |---|---|---|
 | 2026-10-26 | Draft updated with adaptation on the blueprint (PR 17) | 6/10 estimate; this list created |
+| 2026-10-26 | A1, A3, A5 | Matches section fixed; trade-off table has intervals (table*, 6 opponents); 20 references checked on Crossref/arXiv, DOIs added |
+| 2026-10-26 | A2 started | Java LBR (`LbrMain`) against the playing bot; tests show the batch policy equals live play. First look: adaptive with Caller notes +5,033 ±3,372 mbb/hand (120 deals) vs blueprint +170 ±1,374 (240 deals). Full run: `experiments/lbr-adaptive.sh` → `trainer/runs/lbr-adaptive.txt` |
