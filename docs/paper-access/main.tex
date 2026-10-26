@@ -267,9 +267,14 @@ abstraction, about 3.08 million information sets, take seven minutes.
 \section{Evaluation Methodology}
 \label{sec:evaluation}
 
-\subsection{Duplicate Matches}
-Two strategies play every deal twice with seats exchanged, so neither profits from better cards.
-We report the mean and a 95\% interval of $\pm1.96$ standard errors of the per-deal result.
+\subsection{Matches}
+Head-to-head matches between two trained strategies in the solver
+(Section~\ref{sec:results-streets}) use duplicate deals: every deal is played twice with the
+seats exchanged, so neither strategy profits from better cards. Matches of the playing agents
+against the other bots (Tables~\ref{tab:adapt} and~\ref{tab:tradeoff}) run in the game's own
+arena, which deals each hand once, resets the stacks, shuffles the seats and moves the button
+every hand. In both cases we report the mean
+and a 95\% interval of $\pm1.96$ standard errors of the per-hand (or per-deal) result.
 
 \subsection{Local Best Response by Betting Round}
 Our LBR follows~\cite{lisy2017}. It keeps a weight for each of the 1\,326 hands the strategy may
@@ -402,6 +407,7 @@ on one core. Exploitability is computed exactly by best response.}
 \end{figure}
 
 \subsection{Where the Blueprint Leaks}
+\label{sec:results-streets}
 Table~\ref{tab:streets} and Fig.~\ref{fig:streets} give LBR results for blueprints trained on
 the 200-bucket abstraction for two, twenty and sixty million iterations. Each value uses 100\,000
 deals (200\,000 hands).
@@ -555,29 +561,32 @@ against it and lost.
 
 Table~\ref{tab:tradeoff} shows the trade-off between exploitation and safety as the cap and the
 dead zone change. A cap of 0.15 already earns half the gain against Caller; raising it to 0.6
-without the dead zone gains a little more against weak opponents and loses against the sound
-ones (Simulation $-33$, Hard $-4$). Switching off single parts of the layer (tempering, fold
+without the dead zone gains a little more against weak opponents but halves the win against
+Over-folder and Solid and loses to Simulation ($-33\pm20$). The dead zone recovers all three at a
+small cost against the flawed opponents. Switching off single parts of the layer (tempering, fold
 shifts, only aggressive or only passive deviations) changed results by less than their margins
 at 20\,000 hands, so we do not report those ablations separately.
 
-\begin{table}[t]
-\caption{Exploitation Against Safety: Win Rates (\bbh, 20\,000 Hands) for Settings of the
-Cap and the Dead Zone; Intervals $\pm$10 to $\pm$75}
+\begin{table*}[t]
+\caption{Exploitation Against Safety: Win Rates (\bbh, 95\% Intervals) for Settings of the Cap
+and the Dead Zone; 20\,000 Hands per Cell, Seed 21}
 \label{tab:tradeoff}
 \centering
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{lrrrrr}
+\begin{tabular}{lrrrrrr}
 \hline
-Setting & Caller & Maniac & Chameleon & Simulation & Hard \\
+Setting & Caller & Maniac & Chameleon & Over-folder & Solid & Simulation \\
 \hline
-Blueprint & 243 & 273 & 88 & 16 & 32 \\
-Cap 0.15 & 814 & 403 & 190 & 9 & 14 \\
-Cap 0.3 & 1261 & 526 & 275 & $-2$ & 2 \\
-Cap 0.6, no dead zone & 1832 & 703 & 412 & $-33$ & $-4$ \\
-Cap 0.6, dead zone 0.1 & 1770 & 643 & 378 & 17 & 6 \\
+Blueprint & $243\pm31$ & $273\pm45$ & $88\pm16$ & $45\pm9$ & $37\pm10$ & $16\pm14$ \\
+Cap 0.15 & $814\pm54$ & $403\pm50$ & $190\pm24$ & $34\pm10$ & $32\pm11$ & $9\pm16$ \\
+Cap 0.3 & $1261\pm66$ & $526\pm54$ & $275\pm29$ & $29\pm11$ & $24\pm11$ & $-2\pm18$ \\
+Cap 0.6, no dead zone & $1832\pm79$ & $703\pm61$ & $412\pm37$ & $19\pm13$ & $19\pm12$ & $-33\pm20$ \\
+Cap 0.6, dead zone 0.1 & $1770\pm75$ & $643\pm59$ & $367\pm33$ & $38\pm9$ & $34\pm11$ & $17\pm17$ \\
 \hline
+\multicolumn{7}{p{0.8\textwidth}}{\footnotesize The last row is the agent of
+Table~\ref{tab:adapt}. Against Hard the five settings won $32\pm16$, $14\pm19$, $2\pm19$,
+$-4\pm21$ and $6\pm21$ over 20\,000 hands; Table~\ref{tab:adapt} gives the longer runs.}
 \end{tabular}
-\end{table}
+\end{table*}
 
 % ============================================================================
 \section{Limitations}
@@ -633,16 +642,16 @@ who helped but is not an author.}
 
 % ============================================================================
 \begin{thebibliography}{00}
-% Every entry is to be checked against the published version before submission.
+% Checked against Crossref on 2026-10-26 (DOIs added where they exist).
 
 \bibitem{brown2018} N. Brown and T. Sandholm, ``Superhuman AI for heads-up no-limit poker:
-Libratus beats top professionals,'' \emph{Science}, vol. 359, no. 6374, pp. 418--424, 2018.
+Libratus beats top professionals,'' \emph{Science}, vol. 359, no. 6374, pp. 418--424, 2018, doi: 10.1126/science.aao1733.
 
 \bibitem{brown2019} N. Brown and T. Sandholm, ``Superhuman AI for multiplayer poker,''
-\emph{Science}, vol. 365, no. 6456, pp. 885--890, 2019.
+\emph{Science}, vol. 365, no. 6456, pp. 885--890, 2019, doi: 10.1126/science.aay2400.
 
 \bibitem{lisy2017} V. Lis\'{y} and M. Bowling, ``Equilibrium approximation quality of current
-no-limit poker bots,'' in \emph{Proc. AAAI Workshop Comput. Poker Imperfect Inf. Games}, 2017.
+no-limit poker bots,'' in \emph{Proc. AAAI Workshop Comput. Poker Imperfect Inf. Games}, 2017, \emph{arXiv:1612.07547}.
 
 \bibitem{waugh2009} K. Waugh, D. Schnizlein, M. Bowling, and D. Szafron, ``Abstraction
 pathologies in extensive games,'' in \emph{Proc. 8th Int. Conf. Auton. Agents Multiagent Syst.
@@ -661,7 +670,7 @@ vol. 20, 2008, pp. 1729--1736.
 
 \bibitem{brown2019dcfr} N. Brown and T. Sandholm, ``Solving imperfect-information games via
 discounted regret minimization,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, vol. 33, 2019,
-pp. 1829--1836.
+pp. 1829--1836, doi: 10.1609/aaai.v33i01.33011829.
 
 \bibitem{lanctot2009} M. Lanctot, K. Waugh, M. Zinkevich, and M. Bowling, ``Monte Carlo sampling
 for regret minimization in extensive games,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol. 22,
@@ -669,7 +678,7 @@ for regret minimization in extensive games,'' in \emph{Adv. Neural Inf. Process.
 
 \bibitem{moravcik2017} M. Morav\v{c}\'{i}k \emph{et al.}, ``DeepStack: Expert-level artificial
 intelligence in heads-up no-limit poker,'' \emph{Science}, vol. 356, no. 6337, pp. 508--513,
-2017.
+2017, doi: 10.1126/science.aam6960.
 
 \bibitem{brown2020} N. Brown, A. Bakhtin, A. Lerer, and Q. Gong, ``Combining deep reinforcement
 learning and search for imperfect-information games,'' in \emph{Adv. Neural Inf. Process. Syst.},
@@ -682,7 +691,7 @@ AAAI Workshop Comput. Poker Imperfect Inf.}, 2013.
 in poker,'' in \emph{Proc. 15th Nat. Conf. Artif. Intell. (AAAI)}, 1998, pp. 493--499.
 
 \bibitem{billings2002} D. Billings, A. Davidson, J. Schaeffer, and D. Szafron, ``The challenge
-of poker,'' \emph{Artif. Intell.}, vol. 134, nos. 1--2, pp. 201--240, 2002.
+of poker,'' \emph{Artif. Intell.}, vol. 134, nos. 1--2, pp. 201--240, 2002, doi: 10.1016/S0004-3702(01)00130-8.
 
 \bibitem{southey2005} F. Southey \emph{et al.}, ``Bayes' bluff: Opponent modelling in poker,''
 in \emph{Proc. 21st Conf. Uncertainty Artif. Intell. (UAI)}, 2005, pp. 550--558.
@@ -695,7 +704,7 @@ large imperfect-information games,'' in \emph{Proc. 10th Int. Conf. Auton. Agent
 Syst. (AAMAS)}, 2011, pp. 533--540.
 
 \bibitem{ganzfried2015} S. Ganzfried and T. Sandholm, ``Safe opponent exploitation,'' \emph{ACM
-Trans. Econ. Comput.}, vol. 3, no. 2, Art. no. 8, 2015.
+Trans. Econ. Comput.}, vol. 3, no. 2, Art. no. 8, 2015, doi: 10.1145/2716322.
 
 \bibitem{recht2011} B. Recht, C. R\'{e}, S. Wright, and F. Niu, ``Hogwild!: A lock-free approach
 to parallelizing stochastic gradient descent,'' in \emph{Adv. Neural Inf. Process. Syst.},
@@ -703,7 +712,7 @@ vol. 24, 2011, pp. 693--701.
 
 \bibitem{steele2014} G. L. Steele, Jr., D. Lea, and C. H. Flood, ``Fast splittable pseudorandom
 number generators,'' in \emph{Proc. ACM Int. Conf. Object Oriented Program. Syst. Lang. Appl.
-(OOPSLA)}, 2014, pp. 453--472.
+(OOPSLA)}, 2014, pp. 453--472, doi: 10.1145/2660193.2660195.
 
 \end{thebibliography}
 

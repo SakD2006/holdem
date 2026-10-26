@@ -70,6 +70,7 @@ SLF4J + Logback.
 ./mvnw -pl poker-bot-client -am compile exec:java -Dexec.args="--server 127.0.0.1 --bots 6 --hands 500 --think 0"   # soak: bots make their own room
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 200000 --bots easy,easy,solid,solid,simulation,simulation"   # arena: bots against bots
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 50000 --bots blueprint,adaptive --abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin"   # Expert (trained) bot
+./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.LbrMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --bot blueprint-adaptive --model caller --deals 20000"   # LBR against the playing bot (Java)
 (cd trainer && cargo test --release)                             # trainer: solvers checked on Kuhn and Leduc poker
 python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every solver, CSV + chart in trainer/runs/
 (cd trainer && cargo run --release -- abstraction --out runs/abstraction-h200.bin --buckets 200)   # card buckets (histogram k-means), ~4 min
@@ -131,6 +132,11 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
   and flawed ones to test against: `caller`, `maniac`, `overfolder`, `chameleon`. Heads-up results
   vary a lot: compare strategies over 20,000 hands or more (about ±10 to ±20 bb/100). Before changing a strategy, run it; after, run it again with the same `--seed`. A
   difference smaller than the margins means nothing. Do not tune only against one line-up.
+- `LbrMain` (Java LBR, `blueprint.LocalBestResponse`) measures the playing bot, including the adaptive
+  layer the trainer cannot see; with `--model X` the bot first learns X in the arena, then faces LBR
+  with those notes fixed. It asks the bot for its play with every hand at once
+  (`BlueprintStrategy.policies`, one `WinTable` per board), and `LocalBestResponseTest` checks that this
+  equals what the bot plays hand by hand. Paper experiment scripts live in `docs/paper-access/experiments/`.
 - The Expert bot (`poker-ai`, package `blueprint`) is a Java port of trainer code. After changing the
   trainer's game, buckets, keys or river solver, rewrite the fixtures
   (`cd trainer && cargo run --release -- fixtures --out ../poker-ai/src/test/resources/blueprint-fixtures.txt`)

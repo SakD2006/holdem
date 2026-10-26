@@ -88,10 +88,19 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
 
     @Override
     double temper(Observation seen) {
+        return temperFor(habits(seen));
+    }
+
+    @Override
+    double temperWith(Tendencies habits) {
+        return temperFor(habits);
+    }
+
+    /** How little an opponent with these habits' actions say about their cards (see {@link #temper}). */
+    static double temperFor(Tendencies t) {
         if (!TEMPER_ON) {
             return 0;
         }
-        Tendencies t = habits(seen);
         double surprise = Math.max(0, (t.aggression() - BLUEPRINT_AGGRESSION) / (1 - BLUEPRINT_AGGRESSION))
                 + Math.max(0, (t.bluffs() - BLUEPRINT_BLUFFS) / (1 - BLUEPRINT_BLUFFS))
                 + Math.max(0, (BLUEPRINT_FOLDS_TO_BET - t.foldsToBet()) / BLUEPRINT_FOLDS_TO_BET);
@@ -102,17 +111,69 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
     double[] adjust(Observation seen, Replay replay, int[] legal, double[] base, Random random) {
         AbstractHand hand = replay.hand;
         Tendencies habits = habits(seen);
-        double confidence = confidence(habits);
-        if (hand.street() == 0 || confidence == 0) {
+        if (hand.street() == 0 || confidence(habits) == 0) {
             return base;
         }
         // Both valuations see the same sampled run-outs, so only the opponent model separates them.
-        long runouts = random.nextLong();
-        double[] believed = values(replay, legal, replay.ranges.publicRange(1 - replay.me), null, new Random(runouts));
-        double[] observed = values(replay, legal, replay.ranges.model(), SHIFT_ON ? habits : null, new Random(runouts));
+        double[] either = either(replay);
+        double[] wins = RangeEquity.winChances(replay.hole, replay.board, hand.street() + 2, either,
+                new Random(random.nextLong()));
+        return adjustWith(habits, replay, replay.hole, legal, base, wins, foldTable(replay, legal, either));
+    }
+
+    @Override
+    double[][] policies(Tendencies habits, Replay replay, int[] legal, double[] hands, WinTable wins) {
+        double[][] base = super.policies(habits, replay, legal, hands, wins);
+        if (replay.hand.street() == 0 || confidence(habits) == 0) {
+            return base;
+        }
+        double[][] folds = foldTable(replay, legal, either(replay));
+        double[][] out = new double[Cards.COMBOS][];
+        for (int c = 0; c < Cards.COMBOS; c++) {
+            if (base[c] != null) {
+                out[c] = adjustWith(habits, replay, Cards.combo(c), legal, base[c], wins.row(c), folds);
+            }
+        }
+        return out;
+    }
+
+    /** Hands with weight in the opponent's public range or in its model range. */
+    private static double[] either(Replay replay) {
+        double[] believed = replay.ranges.publicRange(1 - replay.me);
+        double[] model = replay.ranges.model();
+        double[] out = new double[Cards.COMBOS];
+        for (int c = 0; c < Cards.COMBOS; c++) {
+            out[c] = believed[c] + model[c];
+        }
+        return out;
+    }
+
+    /**
+     * The blueprint bent toward the opponent with hole cards {@code hole}: {@code wins} are its
+     * winning chances against each opponent hand, and {@code folds} the base strategy's fold chances
+     * after each legal action ({@link #foldTable}).
+     */
+    private double[] adjustWith(Tendencies habits, Replay replay, int[] hole, int[] legal, double[] base,
+            double[] wins, double[][] folds) {
+        int[] weakestFirst = sortedBy(wins, true);
+        int[] strongestFirst = sortedBy(wins, false);
+        double[] believed = values(replay, hole, legal, replay.ranges.publicRange(1 - replay.me), null, wins, folds,
+                weakestFirst, strongestFirst);
+        double[] observed = values(replay, hole, legal, replay.ranges.model(), SHIFT_ON ? habits : null, wins, folds,
+                weakestFirst, strongestFirst);
         if (believed == null || observed == null) {
             return base;
         }
+        return mix(legal, base, believed, observed, confidence(habits), replay.hand.pot() / (double) AbstractHand.BIG_BLIND);
+    }
+
+    /**
+     * {@code (1 − λ)·base + λ·best}: {@code best} is the action the observed valuation rates
+     * highest, and {@code λ} grows with the evidence and with how much better than the base mix
+     * that action looks because of the model.
+     */
+    static double[] mix(int[] legal, double[] base, double[] believed, double[] observed, double confidence,
+            double pot) {
         double believedMix = 0;
         double observedMix = 0;
         for (int i = 0; i < legal.length; i++) {
@@ -133,7 +194,6 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
         if (ONLY.equals("raise") && !raise || ONLY.equals("passive") && raise) {
             gain = 0;
         }
-        double pot = hand.pot() / (double) AbstractHand.BIG_BLIND;
         double lambda = MAX_MIX * confidence * Math.min(1, Math.max(0, gain) / (FULL_GAIN * pot));
         double[] mixed = new double[legal.length];
         for (int i = 0; i < legal.length; i++) {
@@ -155,29 +215,26 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
     }
 
     /**
-     * Each legal action's value in big blinds, local-best-response style, against an opponent
-     * range {@code range}. Fold chances are the base strategy's, moved by this opponent's fold
-     * habits in each situation ({@link #foldShift}) when {@code habits} is given; null if the range
-     * is empty.
+     * Each legal action's value in big blinds, local-best-response style, holding {@code hole},
+     * against an opponent range {@code range}. Fold chances are the base strategy's ({@code folds}),
+     * moved by this opponent's fold habits in each situation ({@link #foldShift}) when {@code habits}
+     * is given; null if the range is empty.
      */
-    private double[] values(Replay replay, int[] legal, double[] range, Tendencies habits, Random random) {
+    private static double[] values(Replay replay, int[] hole, int[] legal, double[] range, Tendencies habits,
+            double[] wins, double[][] folds, int[] weakestFirst, int[] strongestFirst) {
         AbstractHand hand = replay.hand;
         int me = replay.me;
-        int street = hand.street();
-        int[] buckets = replay.ranges.bucketsOn(street);
         double[] weights = new double[Cards.COMBOS];
         double total = 0;
         for (int c = 0; c < Cards.COMBOS; c++) {
             int[] h = Cards.combo(c);
-            boolean mine = h[0] == replay.hole[0] || h[0] == replay.hole[1] || h[1] == replay.hole[0]
-                    || h[1] == replay.hole[1];
+            boolean mine = h[0] == hole[0] || h[0] == hole[1] || h[1] == hole[0] || h[1] == hole[1];
             weights[c] = mine ? 0 : range[c];
             total += weights[c];
         }
         if (total <= 0) {
             return null;
         }
-        double[] wins = RangeEquity.winChances(replay.hole, replay.board, street + 2, weights, random);
         double win = 0;
         for (int c = 0; c < Cards.COMBOS; c++) {
             win += weights[c] * wins[c];
@@ -196,10 +253,9 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
             } else {
                 AbstractHand after = hand.apply(action);
                 double put = (after.streetBet(me) - hand.streetBet(me)) / bb;
-                double[] folds = foldChances(replay, after, buckets, weights);
                 double expected = 0;
                 for (int c = 0; c < Cards.COMBOS; c++) {
-                    expected += weights[c] * folds[c];
+                    expected += weights[c] * folds[i][c];
                 }
                 expected /= total;
                 // The situation the bet puts them in: had they bet this street (so we are raising),
@@ -209,7 +265,8 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
                 int size = FoldProfile.size((double) theirCall / (after.pot() + theirCall));
                 double shift = habits == null ? 0 : foldShift(habits, afterBetting, size);
                 double target = Math.max(0, Math.min(1, expected + shift));
-                double[] shaped = reshaped(folds, weights, wins, total, expected, target);
+                double[] shaped = reshaped(folds[i], weights, total, expected, target,
+                        target > expected ? weakestFirst : strongestFirst);
                 double callWeight = 0;
                 double callWins = 0;
                 for (int c = 0; c < Cards.COMBOS; c++) {
@@ -236,19 +293,24 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
      */
     static double[] reshaped(double[] folds, double[] weights, double[] wins, double total, double expected,
             double target) {
+        boolean more = (target - expected) * total > 0;
+        return reshaped(folds, weights, total, expected, target, sortedBy(wins, more));
+    }
+
+    /**
+     * {@link #reshaped} with the order already known: {@code order} lists the hands weakest first
+     * (those we beat most often) when folds go up, strongest first when they go down.
+     */
+    private static double[] reshaped(double[] folds, double[] weights, double total, double expected, double target,
+            int[] order) {
         double[] out = folds.clone();
         double change = (target - expected) * total;
         if (Math.abs(change) < 1e-12) {
             return out;
         }
-        Integer[] order = new Integer[Cards.COMBOS];
-        for (int c = 0; c < Cards.COMBOS; c++) {
-            order[c] = c;
-        }
         // Raising folds: weakest first, which is where our winning chance is highest.
         // Lowering them: strongest folding hands first, where our winning chance is lowest.
         boolean more = change > 0;
-        java.util.Arrays.sort(order, (a, b) -> more ? Double.compare(wins[b], wins[a]) : Double.compare(wins[a], wins[b]));
         double left = Math.abs(change);
         for (int c : order) {
             if (left <= 0) {
@@ -265,8 +327,62 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
         return out;
     }
 
+    /**
+     * Every hand, by {@code wins} from highest to lowest ({@code highestFirst}) or lowest to highest;
+     * equal values keep their index order. A merge sort on plain ints: it runs for every hand the
+     * strategy could hold when local best response asks for all of them.
+     */
+    static int[] sortedBy(double[] wins, boolean highestFirst) {
+        int[] order = new int[Cards.COMBOS];
+        for (int c = 0; c < Cards.COMBOS; c++) {
+            order[c] = c;
+        }
+        int[] spare = new int[Cards.COMBOS];
+        for (int width = 1; width < Cards.COMBOS; width *= 2) {
+            for (int low = 0; low < Cards.COMBOS; low += 2 * width) {
+                int mid = Math.min(low + width, Cards.COMBOS);
+                int high = Math.min(low + 2 * width, Cards.COMBOS);
+                int i = low;
+                int j = mid;
+                int k = low;
+                while (i < mid && j < high) {
+                    double a = wins[order[i]];
+                    double b = wins[order[j]];
+                    boolean takeRight = highestFirst ? b > a : b < a;
+                    spare[k++] = takeRight ? order[j++] : order[i++];
+                }
+                while (i < mid) {
+                    spare[k++] = order[i++];
+                }
+                while (j < high) {
+                    spare[k++] = order[j++];
+                }
+            }
+            int[] swap = order;
+            order = spare;
+            spare = swap;
+        }
+        return order;
+    }
+
+    /**
+     * For each legal action that is a bet or raise, every opponent hand's chance that the base
+     * strategy folds it to that action (rows of other actions are null). Hands without weight in
+     * {@code weights} get 0.
+     */
+    private double[][] foldTable(Replay replay, int[] legal, double[] weights) {
+        int[] buckets = replay.ranges.bucketsOn(replay.hand.street());
+        double[][] out = new double[legal.length][];
+        for (int i = 0; i < legal.length; i++) {
+            if (legal[i] != AbstractHand.FOLD && legal[i] != AbstractHand.CALL) {
+                out[i] = foldChances(replay, replay.hand.apply(legal[i]), buckets, weights);
+            }
+        }
+        return out;
+    }
+
     /** For every opponent hand, the chance the base strategy folds it at {@code after}. */
-    private double[] foldChances(Replay replay, AbstractHand after, int[] buckets, double[] weights) {
+    double[] foldChances(Replay replay, AbstractHand after, int[] buckets, double[] weights) {
         double[] out = new double[Cards.COMBOS];
         int[] answers = after.legalActions();
         int foldAt = -1;

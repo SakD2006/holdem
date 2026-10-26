@@ -92,13 +92,13 @@ public final class ArenaMain {
     }
 
     /** A whole file, mapped into memory rather than copied. */
-    private static ByteBuffer map(String path) throws IOException {
+    static ByteBuffer map(String path) throws IOException {
         try (FileChannel channel = FileChannel.open(Path.of(path), StandardOpenOption.READ)) {
             return channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size());
         }
     }
 
-    private static BotStrategy strategy(String kind, int deals) {
+    static BotStrategy strategy(String kind, int deals) {
         return switch (kind) {
             case "easy" -> new RuleBasedStrategy(RuleBasedStrategy.Style.EASY);
             case "solid" -> new RuleBasedStrategy(RuleBasedStrategy.Style.SOLID);

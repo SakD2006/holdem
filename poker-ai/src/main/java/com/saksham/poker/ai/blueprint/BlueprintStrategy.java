@@ -4,6 +4,7 @@ import com.saksham.poker.ai.BotStrategy;
 import com.saksham.poker.ai.Decision;
 import com.saksham.poker.ai.HandHistory;
 import com.saksham.poker.ai.Observation;
+import com.saksham.poker.ai.Tendencies;
 import com.saksham.poker.ai.sim.FastHand;
 import com.saksham.poker.common.action.ActionType;
 import java.util.List;
@@ -91,9 +92,48 @@ public class BlueprintStrategy extends BotStrategy {
         return 0;
     }
 
+    /** {@link #temper} for an opponent with these habits. Here 0. */
+    double temperWith(Tendencies habits) {
+        return 0;
+    }
+
     /** Changes the base strategy before an action is picked. Here it is played as it is. */
     double[] adjust(Observation seen, Replay replay, int[] legal, double[] base, Random random) {
         return base;
+    }
+
+    /**
+     * The strategy at {@code replay.hand} for every hand this player could hold ({@code hands[c] >
+     * 0}), as {@link #choose} would play it with that hand against an opponent with {@code habits}:
+     * row {@code c} holds the probabilities of the legal actions, other rows are null. The hole cards
+     * in {@code replay} are not used, and {@code wins} gives every hand's winning chances on this
+     * board. This is how local best response sees the strategy ({@link LocalBestResponse}).
+     */
+    double[][] policies(Tendencies habits, Replay replay, int[] legal, double[] hands, WinTable wins) {
+        AbstractHand hand = replay.hand;
+        int[] buckets = abstraction.rangeBuckets(hand.street(), replay.board);
+        boolean resolved = hand.street() == 3 && resolveIterations > 0 && replay.solution != null;
+        double[][] out = new double[Cards.COMBOS][];
+        double[][] byBucket = new double[256][];
+        for (int c = 0; c < Cards.COMBOS; c++) {
+            if (hands[c] <= 0) {
+                continue;
+            }
+            double[] probs = resolved ? replay.solution.probabilities(hand, c) : null;
+            if (probs == null) {
+                int b = buckets[c];
+                if (byBucket[b] == null) {
+                    byBucket[b] = table.strategyOrCall(hand.key(b), legal);
+                }
+                probs = byBucket[b];
+            }
+            out[c] = probs;
+        }
+        return out;
+    }
+
+    int resolveIterations() {
+        return resolveIterations;
     }
 
     CardBuckets buckets() {
@@ -142,7 +182,10 @@ public class BlueprintStrategy extends BotStrategy {
         };
     }
 
-    /** The hand rebuilt in the blueprint's game from its public history. */
+    /**
+     * The hand rebuilt in the blueprint's game from its public history ({@link #of}), or built
+     * directly in that game by {@link LocalBestResponse}.
+     */
     static final class Replay {
         int me;
         int[] hole;
@@ -263,6 +306,18 @@ public class BlueprintStrategy extends BotStrategy {
             java.util.Arrays.fill(weights[0], 1);
             java.util.Arrays.fill(weights[1], 1);
             java.util.Arrays.fill(model, 1);
+        }
+
+        /** An independent copy, for trying an action without changing these ranges. */
+        Ranges copy() {
+            Ranges out = new Ranges(abstraction, table, board, opponent, temper);
+            for (int p = 0; p < 2; p++) {
+                System.arraycopy(weights[p], 0, out.weights[p], 0, Cards.COMBOS);
+            }
+            System.arraycopy(model, 0, out.model, 0, Cards.COMBOS);
+            out.street = street;
+            out.buckets = buckets;
+            return out;
         }
 
         /** Every hand's bucket on {@code street}, with that street's board cards taken out of the ranges. */
