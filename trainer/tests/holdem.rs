@@ -107,10 +107,10 @@ fn training_makes_a_strategy_harder_to_exploit() {
     let options = LbrOptions::new(6000, 4, 12);
     let trained = local_best_response(&game, solver.table(), &options);
     let random = local_best_response(&game, &Uniform, &options);
-    assert!(
-        trained.bb_per_100 + trained.margin < random.bb_per_100 - random.margin,
-        "{trained:?} vs {random:?}"
-    );
+    // The difference must clear its own margin (the two margins combined), not just the two
+    // intervals each other.
+    let margin = (trained.margin.powi(2) + random.margin.powi(2)).sqrt();
+    assert!(random.bb_per_100 - trained.bb_per_100 > margin, "{trained:?} vs {random:?}");
 }
 
 #[test]

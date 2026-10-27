@@ -9,7 +9,7 @@
 //!                  [--deals 20000] [--lbr-deals 5000] [--seed 1] [--threads N] [--table-bits 21]
 //!                  [--epoch 100000] [--save runs/blueprint.bin]
 //!   trainer lbr --abstraction runs/abstraction-50.bin --blueprint runs/blueprint.bin [--deals 50000]
-//!               [--by-street yes] [--resolve-river 200]
+//!               [--by-street yes] [--resolve-river 200] [--resolve-turn 200]
 //!
 //! Hold'em progress is reported as winnings against an always-call player, and as what local
 //! best response (LBR) wins against the strategy, in milli-big-blinds per hand (lower is better).
@@ -29,7 +29,7 @@ use holdem_trainer::games::{Kuhn, Leduc};
 use holdem_trainer::holdem::abstraction::{Abstraction, Bucketer, BuildOptions, CategoryBuckets};
 use holdem_trainer::holdem::abstraction::{Method, RiverMethod};
 use holdem_trainer::holdem::game::Holdem;
-use holdem_trainer::holdem::lbr::{local_best_response, LbrOptions};
+use holdem_trainer::holdem::lbr::{local_best_response, per_deal, summarize, LbrOptions};
 use holdem_trainer::holdem::play::{duel, CallingStation, TableAgent};
 use holdem_trainer::solver::best_response::{expected_values, exploitability};
 use holdem_trainer::solver::cfr::{Cfr, Variant};
@@ -46,7 +46,8 @@ const USAGE: &str = "usage:
   trainer holdem --abstraction FILE|categories --iterations N [--points P] [--deals D]
                  [--lbr-deals L] [--seed S] [--threads T] [--table-bits B] [--epoch E] [--save FILE]
   trainer lbr --abstraction FILE|categories --blueprint FILE [--deals D] [--seed S] [--threads T]
-              [--by-street yes]
+              [--by-street yes] [--streets flop,turn,river] [--resolve-river N] [--resolve-turn N]
+              [--per-deal FILE]
   trainer duel --abstraction FILE|categories --a FILE --b FILE [--deals D] [--seed S]
   trainer fixtures --out FILE   (examples the Java port in poker-ai must reproduce)";
 
@@ -254,6 +255,7 @@ fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
         number(options, "threads", cores)? as usize,
     );
     lbr_options.resolve_iterations = number(options, "resolve-river", 0)? as usize;
+    lbr_options.turn_iterations = number(options, "resolve-turn", 0)? as usize;
     if let Some(list) = options.get("streets") {
         // Which streets LBR deviates on, e.g. `river` or `flop,turn,river`.
         let names = ["preflop", "flop", "turn", "river"];
@@ -266,6 +268,9 @@ fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
     }
     if lbr_options.resolve_iterations > 0 {
         println!("the strategy re-solves the river ({} iterations)", lbr_options.resolve_iterations);
+    }
+    if lbr_options.turn_iterations > 0 {
+        println!("the strategy re-solves the turn ({} iterations)", lbr_options.turn_iterations);
     }
     if options.get("by-street").map(String::as_str) == Some("yes") {
         println!("{path}: {} information sets", blueprint.len());
@@ -289,7 +294,14 @@ fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
         return Ok(());
     }
     let started = Instant::now();
-    let result = local_best_response(&game, &blueprint, &lbr_options);
+    let results = per_deal(&game, &blueprint, &lbr_options);
+    let result = summarize(&results);
+    if let Some(file) = options.get("per-deal") {
+        // One line per deal, LBR's average winnings over its two seats in big blinds: two runs
+        // with the same seed, deals and threads can be compared deal by deal.
+        let text: String = results.iter().map(|x| format!("{x}\n")).collect();
+        fs::write(file, text).map_err(|e| format!("could not write {file}: {e}"))?;
+    }
     let calls = duel(&game, &TableAgent(&blueprint), &CallingStation, lbr_options.deals, lbr_options.seed);
     println!("{path}: {} information sets", blueprint.len());
     println!(
