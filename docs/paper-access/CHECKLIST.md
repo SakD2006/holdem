@@ -33,7 +33,7 @@ P1 = it moves the score a lot, P2 = polish.
   true for trainer matches (`trainer/src/holdem/play.rs`), but not for the Java arena behind
   Table V. (S)
   Done when: §V-A says which tables are duplicate and which are not, and Table V's caption says so.
-- [ ] **A2. Measure the adaptive agent's LBR.** Measure it with a fixed opponent model of each
+- [x] **A2. Measure the adaptive agent's LBR.** Measure it with a fixed opponent model of each
   type (caller, maniac, solid…), next to the blueprint's LBR. This is the item I dropped from the
   old placeholder. The trainer's LBR is in Rust and the adaptive layer is in Java, so either port
   the layer's decision to Rust or add an LBR driver in Java over the existing port. (M)
@@ -108,7 +108,8 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 
   Done when: one table puts each opponent against blueprint / ours / each baseline, and a
   Pareto figure plots gain against flawed opponents vs LBR exploitability.
-- [ ] **D2. A formal safety statement** (P1, M). Either prove a bound for our layer, or add the
+- [ ] **D2. A formal safety statement** (now P0, M; A2 showed adaptation raises LBR from 358 to
+  807–3,214 mbb/hand, so a reviewer will ask for the fix, not only the bound). Either prove a bound for our layer, or add the
   Ganzfried–Sandholm "risk only the winnings" budget to it and prove the classic guarantee:
   expected loss is no worse than the blueprint's, up to its exploitability. A short proposition
   with proof in an appendix is enough. Then check empirically that the budget holds.
@@ -263,3 +264,4 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 | 2026-10-26 | Draft updated with adaptation on the blueprint (PR 17) | 6/10 estimate; this list created |
 | 2026-10-26 | A1, A3, A5 | Matches section fixed; trade-off table has intervals (table*, 6 opponents); 20 references checked on Crossref/arXiv, DOIs added |
 | 2026-10-26 | A2 started | Java LBR (`LbrMain`) against the playing bot; tests show the batch policy equals live play. First look: adaptive with Caller notes +5,033 ±3,372 mbb/hand (120 deals) vs blueprint +170 ±1,374 (240 deals). Full run: `experiments/lbr-adaptive.sh` → `trainer/runs/lbr-adaptive.txt` |
+| 2026-10-27 | A2 done | Java LBR, 9 h run (`experiments/lbr-adaptive.txt`): blueprint 358 ±69 (100k deals; trainer LBR 243 ±97); adaptive with notes 807–3,214 (Caller worst). Paper §VII "What Adaptation Costs in Safety", Table `tab:safety`; abstract, contributions, limitations, conclusion updated |

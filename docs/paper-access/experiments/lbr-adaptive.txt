@@ -1,0 +1,17 @@
+lbr blueprint model=none deals=100000 +357.9 69.4 mbb/hand (+35.8 bb/100)
+notes on caller after 2000 hands: Tendencies[entersPot=0.8248508946322067, raisesPreflop=0.001073558648111332, foldsToRaisePreflop=0.007010710808179162, foldsToBet=0.0018672199170124482, aggression=4.684624393508449E-4, bluffs=0.3, handsSeen=2000, folds=FoldProfile[checked 32/0/0, after betting 15/25/35, seen [2, 942, 976, 0, 0, 0]]]
+lbr blueprint-adaptive model=caller deals=20000 +3213.6 257.0 mbb/hand (+321.4 bb/100)
+notes on maniac after 2000 hands: Tendencies[entersPot=0.8427435387673956, raisesPreflop=0.6596222664015905, foldsToRaisePreflop=0.08268839103869655, foldsToBet=0.09333333333333332, aggression=0.5711921775103422, bluffs=0.6529411764705882, handsSeen=2000, folds=FoldProfile[checked 15/11/10, after betting 10/10/11, seen [13, 295, 179, 55, 148, 37]]]
+lbr blueprint-adaptive model=maniac deals=20000 +1472.2 195.4 mbb/hand (+147.2 bb/100)
+notes on overfolder after 2000 hands: Tendencies[entersPot=0.27664015904572564, raisesPreflop=0.12781312127236583, foldsToRaisePreflop=0.8936548223350255, foldsToBet=0.8043737574552684, aggression=0.09446153846153846, bluffs=0.031578947368421054, handsSeen=2000, folds=FoldProfile[checked 40/83/88, after betting 12/9/25, seen [0, 426, 50, 2, 14, 3]]]
+lbr blueprint-adaptive model=overfolder deals=20000 +1736.9 195.4 mbb/hand (+173.7 bb/100)
+notes on chameleon after 2000 hands: Tendencies[entersPot=0.3606361829025845, raisesPreflop=0.10495029821073558, foldsToRaisePreflop=0.7086269744835967, foldsToBet=0.4305220883534137, aggression=0.049432076328941386, bluffs=0.04, handsSeen=2000, folds=FoldProfile[checked 40/45/40, after betting 13/13/28, seen [0, 556, 172, 1, 8, 2]]]
+lbr blueprint-adaptive model=chameleon deals=20000 +1423.9 188.4 mbb/hand (+142.4 bb/100)
+notes on solid after 2000 hands: Tendencies[entersPot=0.29105367793240555, raisesPreflop=0.11687872763419482, foldsToRaisePreflop=0.8933333333333334, foldsToBet=0.6829015544041451, aggression=0.22508909479686387, bluffs=0.41470588235294115, handsSeen=2000, folds=FoldProfile[checked 47/69/80, after betting 13/36/28, seen [1, 310, 44, 1, 20, 2]]]
+lbr blueprint-adaptive model=solid deals=20000 +1001.9 177.3 mbb/hand (+100.2 bb/100)
+notes on simulation after 2000 hands: Tendencies[entersPot=0.5644135188866799, raisesPreflop=0.47870775347912525, foldsToRaisePreflop=0.7287878787878789, foldsToBet=0.6513833992094862, aggression=0.31027542372881356, bluffs=0.39333333333333337, handsSeen=2000, folds=FoldProfile[checked 29/68/84, after betting 11/29/30, seen [3, 389, 54, 3, 41, 8]]]
+lbr blueprint-adaptive model=simulation deals=20000 +846.9 181.1 mbb/hand (+84.7 bb/100)
+notes on adaptive after 2000 hands: Tendencies[entersPot=0.4555666003976143, raisesPreflop=0.3584294234592445, foldsToRaisePreflop=0.6956852791878173, foldsToBet=0.48768267223382045, aggression=0.3579449152542373, bluffs=0.46417910447761196, handsSeen=2000, folds=FoldProfile[checked 40/51/82, after betting 8/23/36, seen [0, 342, 44, 7, 70, 8]]]
+lbr blueprint-adaptive model=adaptive deals=20000 +807.3 180.3 mbb/hand (+80.7 bb/100)
+notes on easy after 2000 hands: Tendencies[entersPot=0.5062624254473161, raisesPreflop=0.28536779324055667, foldsToRaisePreflop=0.7686460807600951, foldsToBet=0.5391304347826087, aggression=0.18217325988983477, bluffs=0.3391304347826087, handsSeen=2000, folds=FoldProfile[checked 36/54/72, after betting 13/27/42, seen [1, 431, 67, 1, 43, 1]]]
+lbr blueprint-adaptive model=easy deals=20000 +951.1 175.4 mbb/hand (+95.1 bb/100)
