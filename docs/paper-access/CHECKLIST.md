@@ -1,29 +1,34 @@
-# Paper checklist: from "major revision" to a clear accept
+# Paper checklist: a laptop-trained agent that can play professionals
 
 Target: IEEE Access, the combined paper, sole author Saksham Dubey.
 Current draft: `docs/paper-access/main.tex` (7 pages; rated about 6/10, 2026-10-26).
 
 Tick a box only when its **Done when** line is true. Keep every number in the paper traceable to
-a script in `trainer/runs/` (or a successor folder in git) that regenerates it.
+a script in `docs/paper-access/experiments/` (raw output in `trainer/runs/`) that regenerates it.
 
-## What "10/10" means here
+## The goal (changed 2026-10-27)
 
-No checklist guarantees acceptance, but reviewers accept quickly when a paper has:
+The bot is for **strong and professional players**, not weak ones. Against professionals the
+winning recipe is the one Libratus and Pluribus used: play close to an equilibrium and **search
+during play**; do not try to exploit. So strength (low exploitability) is the headline, and the
+adaptation layer becomes an optional extra that must be safe (A2 showed it raises LBR from 358 to
+807–3,214 mbb/hand).
 
-1. **One headline result** they can repeat in a sentence. Ours should be: *"A blueprint trained
-   on one laptop, plus river re-solving, beats Slumbot by X ± Y mbb/hand, and a safe adaptation
-   layer adds Z against flawed opponents at a bounded, measured cost."*
-2. **Baselines.** Our methods are compared with the published methods they replace, not only
-   with our own earlier versions.
-3. **Statistics that leave no doubt.** There are intervals on every number, enough hands that
-   the claimed effects are far outside them, and more than one seed.
-4. **Evidence beyond our own bots**: Slumbot and people.
-5. **Full reproducibility**: one command per table, with released strategy files.
-6. **Clean writing** that follows every rule in the IEEE Access checklist.
+The headline we are working toward: *"A blueprint trained on one laptop, with search on the turn
+and river, is exploitable by at most X mbb/hand, beats Slumbot by Y ± Z, and holds its own against
+strong human players."*
+
+**Strength targets** (LBR after the flop, mbb/hand, lower is better). Now: 243 ±97 (river
+re-solved; flop ≈ 0, turn 190 ±56, river 7 ±64). Next: < 100 with turn search. Reference point:
+Libratus beat top professionals by 147 mbb/hand.
+
+Reviewers also need: baselines from the literature, intervals on every number with more than one
+seed, evidence beyond our own bots (Slumbot and people), one command per table, and clean writing
+that follows every IEEE Access rule.
 
 Effort: S = under a day, M = 1 to 3 days, L = a week or more (mostly compute or people).
-The list is in priority order inside each part. P0 = a reviewer will reject without it,
-P1 = it moves the score a lot, P2 = polish.
+P0 = needed for the headline or a reviewer rejects without it, P1 = moves the score a lot,
+P2 = polish. Parts are in the order to do them.
 
 ---
 
@@ -48,20 +53,45 @@ P1 = it moves the score a lot, P2 = polish.
 - [x] **A5. Check every reference against the original paper.** Check authors, title, venue,
   year, pages and DOI; add a DOI wherever one exists. (S)
 
-## Part B. Outside strength: Slumbot (P0, the headline)
+## Part S. Strength against strong players (P0, the headline; do in this order)
+
+- [x] **S1. Find the largest leak with river re-solving on.** LBR by street (h200, 60M): flop
+  −9 ±60, turn 190 ±56, river 7 ±64 (re-solved); after the flop 243 ±97. The turn is the target.
+- [ ] **S2. Turn search: solve the rest of the hand from the start of the turn,** for every hand of
+  both ranges, with every river card (no depth limit; Libratus solved the turn and river this way).
+  First in the trainer (Rust: extend `resolve.rs` with a river chance node), measured with
+  `trainer lbr --resolve-turn`, then port to Java (`RiverSolver` → a turn solver) and check it
+  against trainer fixtures. (L)
+  Done when: LBR after the flop with turn and river search is well below 243 (target < 100), with
+  intervals over 100,000 deals; decision time on the laptop is measured.
+- [ ] **S3. Safe re-solving** (was C1). Gadget or margin re-solving (Burch, Johanson and Bowling 2014;
+  Moravčík et al. 2017; Brown and Sandholm 2017) instead of trusting the blueprint's ranges. Build
+  a test opponent that deviates before the turn to exploit unsafe re-solving, and show the safe
+  version resists it. (M)
+- [ ] **S4. Off-tree bet sizes.** Professionals bet sizes the blueprint never saw (a third of the pot,
+  1.5 pots, odd raises). Re-solve after every real bet with that exact size in the subgame (nested
+  subgame solving) instead of rounding it to a known size. Build a "size attacker" bot and an LBR
+  whose bet sizes differ from the strategy's, and show the attack stops working. (M)
+- [ ] **S5. Flop search**, depth-limited (Brown, Sandholm and Amos 2018), with blueprint values (or a
+  few blueprint continuation strategies) at the turn leaves. Only if S2 leaves the flop as the
+  largest leak or S4 needs it. (L)
+- [ ] **S6. LBR over the whole game** (was C3): preflop included, and with more bet sizes for the
+  responder, so the lower bound is tighter. Report it beside the postflop-only number. (M)
+- [ ] **S7. A deeper game for real play** (was B2, B3): stack depth as a parameter (200 bb for
+  Slumbot); more preflop sizes (2, 2.5, 3, 4 bb opens; 3-bet and 4-bet sizes); train a 200 bb
+  blueprint; LBR by street. Tests that the tree is legal at both depths. (M + L compute)
+- [ ] **S8. Decision time.** Every search must finish within a fixed budget on the laptop (for
+  example 5 s per decision, as a person would take). Measure median and 99th percentile per street
+  in the Java bot; this also fills the compute table (F4). (S)
+
+## Part B. Slumbot: the outside benchmark (P0; after S2–S4 and S7)
 
 Slumbot is a strong, public heads-up agent (2018 competition winner) with an online API. It plays
 200 big blinds deep, with blinds 50/100 and stacks of 20,000.
 
 - [ ] **B1. Ask the user for permission** before any traffic to the Slumbot server; record the
   approval in this file. Read its terms of use and rate limits first. (S)
-- [ ] **B2. Support deeper stacks in the trainer.** Make stack depth a parameter of the Hold'em
-  game (now fixed at 100 bb). Add a betting abstraction for 200 bb: more preflop sizes (2, 2.5,
-  3, 4 bb opens; 3-bet and 4-bet sizes), and keep {0.5, 1, 2} pot after the flop plus all-in.
-  Add tests that the tree is legal at both depths. (M)
-- [ ] **B3. Train a 200 bb blueprint** to the same iteration count as the 100 bb one, and give
-  its LBR by street, with and without river re-solving. (L: compute; about 1 to 2 nights on 12
-  cores)
+- B2, B3 (deeper stacks and a 200 bb blueprint) moved to S7.
 - [ ] **B4. Translate Slumbot's bets that are off our tree.** Reuse the pseudo-harmonic mapping
   (`ActionTranslator`). Add a test with Slumbot's real action strings. (S)
 - [ ] **B5. Write a Slumbot client** in Java (`poker-bot-client` or a new tool under `poker-ai`'s
@@ -73,25 +103,43 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   leave intervals of many mbb/hand. Implement it over our own strategy's values, validate it on
   arena matches where the true difference is known, and report raw and AIVAT results side by
   side. (M to L)
-- [ ] **B7. Run the matches.** Plain blueprint, blueprint with river re-solving, and adaptive,
-  each against Slumbot. Aim for ≥100,000 hands each, or as many as the API allows, and say so.
+- [ ] **B7. Run the matches.** Blueprint with river search, and with turn and river search (and safe
+  adaptation only if D-items make it safe), each against Slumbot. Aim for ≥100,000 hands each, or as many as the API allows, and say so.
   (L: wall clock)
   Done when: there is a table with hands, raw mbb/hand ± 95%, AIVAT mbb/hand ± 95%, plus a
   figure of cumulative winnings with an interval band.
 - [ ] **B8. Place the results among published Slumbot results** (for example ReBeL and
   AlphaHoldem; check each paper's exact numbers and match length), with compute used. (S)
 
-## Part C. A stronger agent (P1; each item raises the headline number)
+## Part E. Strong human players (P0 for the headline; start E1 paperwork now)
 
-- [ ] **C1. Safe re-solving** on the river. Gadget or margin re-solving (Burch, Johanson and
-  Bowling 2014; Moravčík et al. 2017; Brown and Sandholm 2017), replacing "unsafe" re-solving.
-  Show its LBR, and that an opponent who deviates before the river cannot exploit it the way it
-  can the unsafe version (build that test opponent). (M)
-- [ ] **C2. Re-solving from the turn**, depth-limited, with the blueprint (or a few blueprint
-  variants) at the leaves (Brown, Sandholm and Amos 2018). The river is fixed already, so the
-  turn is now the largest leak (verify with LBR by street first). (L)
-- [ ] **C3. LBR over the whole game**, preflop included, and with more bet sizes for the
-  responder, so the lower bound is tighter. Report it beside the postflop-only number. (M)
+- [ ] **E1. Ethics approval** from VIT's Institutional Ethics Committee for a study with people.
+  Prepare a consent form, an information sheet and an anonymized data plan. **No real money**:
+  use points, and if prizes are offered, they must not depend on poker results in a way that
+  counts as gambling; check local rules. (M: paperwork wait)
+- [ ] **E2. Write and pre-register the study design** (for example on OSF):
+  - recruit the strongest players available (regular online or live players, college poker club
+    members; professionals if any agree), with self-reported experience and, if they share it,
+    their long-run results;
+  - each plays the strongest agent (turn and river search); optionally a within-subject comparison
+    with the blueprint alone, in random order, without being told which is which;
+  - ≥10 strong participants, or fewer with many hands each (for example 1,000), since strength
+    against strong players is the claim;
+  - a fixed number of hands each (for example 2 × 300);
+  - hypotheses fixed in advance.
+  (S)
+- [ ] **E3. Run the study on the LAN game.** Hands are already saved to the database and
+  `data/hand-history/`; add a study mode that randomizes which agent a seat gets and records it,
+  without showing it to the player. (M)
+- [ ] **E4. Analysis**: AIVAT-corrected win rates per player and pooled, with intervals, and a short
+  questionnaire (where did the bot seem weak?). Players' comments on its weak spots feed back into
+  S-items. (M)
+- [ ] **E5. Report it honestly.** Give a power calculation: with n players and these hands, what
+  difference could we detect? (S)
+
+## Part C. The science of the blueprint (P1)
+
+- C1, C2, C3 moved to S3, S2 and S6.
 - [ ] **C4. Train longer with checkpoints** (2, 5, 10, 20, 40, 60, 100 million iterations), and
   plot LBR by street against iterations. This makes the "river leak grows with training" claim a
   curve instead of two points. (L: compute)
@@ -99,28 +147,33 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   histogram buckets, OCHS). Done when: the curve has seed bands and the effect holds on every
   abstraction, or the paper says where it does not.
 
-## Part D. Adaptation that reviewers cannot wave away (P0/P1)
+## Part D. Adaptation, demoted (P2; off by default against strong players)
 
-- [ ] **D1. Baselines, in the same arena with the same opponents** (P0, M to L):
+Against professionals the agent plays without adaptation. The layer stays in the paper as a
+secondary, cautionary result (it wins more from weak players but makes the agent 2.3 to 9 times
+easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if time allows.
+
+
+- [ ] **D1. Baselines, in the same arena with the same opponents** (P2, M to L):
   - data-biased response (Johanson and Bowling 2009), trained in the trainer against each model;
   - restricted Nash response (Johanson et al. 2008) at 2 or 3 values of p;
   - safe exploitation that risks only what it has won so far (Ganzfried and Sandholm 2015).
 
   Done when: one table puts each opponent against blueprint / ours / each baseline, and a
   Pareto figure plots gain against flawed opponents vs LBR exploitability.
-- [ ] **D2. A formal safety statement** (now P0, M; A2 showed adaptation raises LBR from 358 to
+- [ ] **D2. A safe mode, with a formal safety statement** (P1 for this part, M; A2 showed adaptation raises LBR from 358 to
   807–3,214 mbb/hand, so a reviewer will ask for the fix, not only the bound). Either prove a bound for our layer, or add the
   Ganzfried–Sandholm "risk only the winnings" budget to it and prove the classic guarantee:
   expected loss is no worse than the blueprint's, up to its exploitability. A short proposition
   with proof in an appendix is enough. Then check empirically that the budget holds.
-- [ ] **D3. Opponents written to defeat the layer** (P0, M). Chameleon is one. Add:
+- [ ] **D3. Opponents written to defeat the layer** (P2, M). Chameleon is one. Add:
   - a "trapper" that over-folds for n hands, then exploits the bot's bluffs;
   - a "feinter" that shows a fold rate just outside the dead zone;
   - a best response trained against the adaptive agent itself (fix the adaptive agent's state
     after k hands and let the trainer compute a best response, or use LBR).
 
   Report how much each costs us.
-- [ ] **D4. Ablations with enough hands** (P1, M: compute). 100,000 hands per cell, 3 seeds:
+- [ ] **D4. Ablations with enough hands** (P2, M: compute). 100,000 hands per cell, 3 seeds:
   - situational folds vs one global fold rate (the over-folder story);
   - dead zone on/off;
   - common random numbers on/off;
@@ -129,34 +182,13 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   - folding weakest hands first vs uniform folding.
 
   Use the switches already in `AdaptiveBlueprintStrategy` (`holdem.adapt.*`).
-- [ ] **D5. Learning curves** (P1, S to M). Gain over the blueprint against the number of hands
+- [ ] **D5. Learning curves** (P2, S to M). Gain over the blueprint against the number of hands
   observed (0 to 5,000), per opponent. This shows how fast the layer pays.
-- [ ] **D6. Longer runs for Table V** (P1, M). 100,000 hands per opponent, ≥3 seeds, and Hard at
+- [ ] **D6. Longer runs for Table V** (P2, M). 100,000 hands per opponent, ≥3 seeds, and Hard at
   ≥200,000 hands, so the 17 bb/100 cost is measured tightly (it is now ±12).
 - [ ] **D7. Multi-way tables** (P2, M). The server plays up to 6 seats. One honest result at a
   six-player table of mixed bots shows where heads-up results stop applying, even if it is only
   a limitation.
-
-## Part E. People (P0 for a human claim, otherwise P1)
-
-- [ ] **E1. Ethics approval** from VIT's Institutional Ethics Committee for a study with people.
-  Prepare a consent form, an information sheet and an anonymized data plan. **No real money**:
-  use points, and if prizes are offered, they must not depend on poker results in a way that
-  counts as gambling; check local rules. (M: paperwork wait)
-- [ ] **E2. Write and pre-register the study design** (for example on OSF):
-  - within-subject; each participant plays the plain and the adaptive Expert agent, in random
-    order, without being told which is which;
-  - ≥20 participants, grouped by self-reported experience;
-  - a fixed number of hands each (for example 2 × 300);
-  - hypotheses fixed in advance.
-  (S)
-- [ ] **E3. Run the study on the LAN game.** Hands are already saved to the database and
-  `data/hand-history/`; add a study mode that randomizes which agent a seat gets and records it,
-  without showing it to the player. (M)
-- [ ] **E4. Analysis**: AIVAT-corrected win rates, paired comparison of plain vs adaptive, and a
-  short questionnaire (did the bot seem to adjust to you?). (M)
-- [ ] **E5. Report it honestly.** Give a power calculation: with n players and these hands, what
-  difference could we detect? (S)
 
 ## Part F. Statistics and reproducibility (P0)
 
@@ -185,7 +217,7 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 ## Part G. Writing (P1, after the results are in)
 
 - [ ] **G1. Put the headline in the title and the abstract.** The abstract should state the
-  Slumbot result and the safe adaptation result with numbers, in 150–250 words, with no
+  exploitability with search, the Slumbot result and the human result, with numbers, in 150–250 words, with no
   abbreviations. (S)
 - [ ] **G2. Related work, extended and sharpened.** Add, and check, each of these:
   - safe and nested subgame solving (Burch et al. 2014; Brown and Sandholm 2017);
@@ -245,17 +277,16 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 
 ---
 
-## Suggested order
+## Order of work
 
-1. **Part A** (fixes) and **F1–F2** (statistics rules and scripts). After this, every later
-   number lands in the right form.
-2. **B1** (permission), then **B2–B7** (Slumbot). This is the headline; start the 200 bb training
-   early because it takes the longest.
-3. While it trains: **D1, D3, D4, D6** (adaptation baselines, attacks, ablations, longer runs) on
-   the arena, then **D2** (safety statement).
-4. **E1** paperwork as early as possible, because approval takes weeks; then **E2–E5**.
-5. **C1–C5** as time allows; C1 (safe re-solving) first, since it also strengthens D2.
-6. **G** (writing), then **H** (submission).
+1. **A4** (placeholders; waiting on details from the user).
+2. **S2** turn search, then **S3** safe re-solving and **S4** off-tree sizes; **S8** alongside.
+3. **E1** ethics paperwork now, in parallel, because approval takes weeks.
+4. **S7** deeper game and 200 bb training (overnight compute), then **B** (Slumbot; ask first, B1).
+5. **E2–E5** human study with strong players, on the strongest agent.
+6. **S5, S6** if the measurements call for them; **C** (overfitting curve) as compute allows.
+7. **F** (statistics and reproducibility) throughout; **D2** if time allows.
+8. **G** (writing; the headline is strength, adaptation is secondary), then **H** (submission).
 
 ## Progress log
 
@@ -265,3 +296,4 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 | 2026-10-26 | A1, A3, A5 | Matches section fixed; trade-off table has intervals (table*, 6 opponents); 20 references checked on Crossref/arXiv, DOIs added |
 | 2026-10-26 | A2 started | Java LBR (`LbrMain`) against the playing bot; tests show the batch policy equals live play. First look: adaptive with Caller notes +5,033 ±3,372 mbb/hand (120 deals) vs blueprint +170 ±1,374 (240 deals). Full run: `experiments/lbr-adaptive.sh` → `trainer/runs/lbr-adaptive.txt` |
 | 2026-10-27 | A2 done | Java LBR, 9 h run (`experiments/lbr-adaptive.txt`): blueprint 358 ±69 (100k deals; trainer LBR 243 ±97); adaptive with notes 807–3,214 (Caller worst). Paper §VII "What Adaptation Costs in Safety", Table `tab:safety`; abstract, contributions, limitations, conclusion updated |
+| 2026-10-27 | Goal changed | The bot is for strong and professional players: checklist reordered around strength (Part S); adaptation demoted to Part D (P2) |
