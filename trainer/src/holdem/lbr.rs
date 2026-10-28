@@ -25,7 +25,7 @@ use super::eval::{score, Card};
 use super::game::{Holdem, HoldemState, FOLD};
 use super::play::{strategy_or_call, MatchResult};
 use super::resolve::{self, RiverSolution};
-use super::turn::{self, TurnSolution};
+use super::turn::{self, Safety, TurnSolution};
 use crate::game::{Action, Game, Turn};
 use crate::rng::Rng;
 use crate::solver::Policy;
@@ -49,6 +49,9 @@ pub struct LbrOptions {
     /// If above zero, the strategy also re-solves the turn, with this many iterations (see
     /// `turn`); the river ranges then follow from the turn solution.
     pub turn_iterations: usize,
+    /// Whether the turn is re-solved safely (`turn::solve_safe`, Maxmargin), trusting nothing
+    /// about LBR's range.
+    pub safe_turn: bool,
 }
 
 impl LbrOptions {
@@ -63,6 +66,7 @@ impl LbrOptions {
             streets: [false, true, true, true],
             resolve_iterations: 0,
             turn_iterations: 0,
+            safe_turn: false,
         }
     }
 }
@@ -243,7 +247,21 @@ fn play<P: Policy>(
             if street == 2 && options.turn_iterations > 0 {
                 let ranges: [&[f64]; 2] = [&public[0], &public[1]];
                 let four = [board[0], board[1], board[2], board[3]];
-                strategy.turn = Some(turn::solve(game, &state, &four, ranges, options.turn_iterations, 1));
+                strategy.turn = Some(if options.safe_turn {
+                    turn::solve_safe(
+                        game,
+                        policy,
+                        &state,
+                        &four,
+                        ranges,
+                        options.turn_iterations,
+                        1,
+                        lbr_seat,
+                        Safety::Maxmargin,
+                    )
+                } else {
+                    turn::solve(game, &state, &four, ranges, options.turn_iterations, 1)
+                });
             }
             if street == 3 && options.resolve_iterations > 0 {
                 let ranges: [&[f64]; 2] = [&public[0], &public[1]];

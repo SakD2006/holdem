@@ -47,7 +47,7 @@ const USAGE: &str = "usage:
                  [--lbr-deals L] [--seed S] [--threads T] [--table-bits B] [--epoch E] [--save FILE]
   trainer lbr --abstraction FILE|categories --blueprint FILE [--deals D] [--seed S] [--threads T]
               [--by-street yes] [--streets flop,turn,river] [--resolve-river N] [--resolve-turn N]
-              [--per-deal FILE]
+              [--safe-turn yes] [--per-deal FILE]
   trainer duel --abstraction FILE|categories --a FILE --b FILE [--deals D] [--seed S]
   trainer fixtures --out FILE   (examples the Java port in poker-ai must reproduce)";
 
@@ -256,6 +256,7 @@ fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
     );
     lbr_options.resolve_iterations = number(options, "resolve-river", 0)? as usize;
     lbr_options.turn_iterations = number(options, "resolve-turn", 0)? as usize;
+    lbr_options.safe_turn = options.get("safe-turn").map(String::as_str) == Some("yes");
     if let Some(list) = options.get("streets") {
         // Which streets LBR deviates on, e.g. `river` or `flop,turn,river`.
         let names = ["preflop", "flop", "turn", "river"];
@@ -270,7 +271,8 @@ fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
         println!("the strategy re-solves the river ({} iterations)", lbr_options.resolve_iterations);
     }
     if lbr_options.turn_iterations > 0 {
-        println!("the strategy re-solves the turn ({} iterations)", lbr_options.turn_iterations);
+        let how = if lbr_options.safe_turn { ", safely (Maxmargin)" } else { "" };
+        println!("the strategy re-solves the turn ({} iterations{how})", lbr_options.turn_iterations);
     }
     if options.get("by-street").map(String::as_str) == Some("yes") {
         println!("{path}: {} information sets", blueprint.len());

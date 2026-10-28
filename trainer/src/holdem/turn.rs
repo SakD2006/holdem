@@ -28,7 +28,9 @@ use std::thread;
 use super::abstraction::all_combos;
 use super::eval::{score, Card};
 use super::game::{Holdem, HoldemState, ALL_IN, BIG_BLIND, CALL, FOLD, RAISE};
+use super::play::strategy_or_call;
 use crate::game::{Actions, Game, InfoKey, Turn};
+use crate::solver::Policy;
 
 /// Hands are left out of a subgame when both players hold them with less than this share of
 /// their likeliest hand's weight.
@@ -139,6 +141,7 @@ struct Hands {
 }
 
 struct River {
+    card: Card,
     /// 1 where a hand misses this river card, 0 where it holds it.
     mask: Vec<f32>,
     /// Hands that miss this river card, from weakest to strongest on the full board.
@@ -163,7 +166,7 @@ struct Bounds {
 }
 
 impl River {
-    fn new(order: Vec<u32>, scores: &[u32], cards: &[[Card; 2]], mask: Vec<f32>) -> River {
+    fn new(card: Card, order: Vec<u32>, scores: &[u32], cards: &[[Card; 2]], mask: Vec<f32>) -> River {
         let m = order.len();
         let card_of = |k: usize| cards[order[k] as usize];
         let mut lists: Vec<Vec<u16>> = vec![Vec::new(); 52];
@@ -202,7 +205,7 @@ impl River {
             }
             start = end;
         }
-        River { mask, order, by_card, card_start, bounds }
+        River { card, mask, order, by_card, card_start, bounds }
     }
 }
 
@@ -235,7 +238,7 @@ impl Hands {
                     .collect();
                 let mut order: Vec<u32> = (0..n as u32).filter(|i| valid[*i as usize]).collect();
                 order.sort_by_key(|i| scores[*i as usize]);
-                River::new(order, &scores, &cards, mask)
+                River::new(card, order, &scores, &cards, mask)
             })
             .collect::<Vec<_>>();
         assert_eq!(rivers.len(), RIVERS);
@@ -493,6 +496,263 @@ pub fn solve_with(
     threads: usize,
     discount: Discount,
 ) -> TurnSolution {
+    solve_core(
+        game,
+        root,
+        board,
+        ranges,
+        iterations,
+        threads,
+        discount,
+        None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
+    )
+}
+
+/// Safe turn re-solving (the "resolve" gadget of Burch, Johanson and Bowling, 2014, as Brown and
+/// Sandholm, 2017, used it): the subgame does not trust `opponent`'s range. At the root each of
+/// that player's hands may take, instead of playing on, what it could win against the
+/// blueprint `policy` by playing perfectly from here (`blueprint_values`); so the solution never
+/// gives any of its hands more than the blueprint would, approximately, whatever range it really
+/// holds. The other player is the bot, whose own range is trusted.
+///
+/// With `Safety::Maxmargin` (Moravčík et al., 2016; Brown and Sandholm, 2017) the opponent
+/// instead chooses which hands to play, by how much each could win over its allowed value per
+/// unit of the bot's weight against it, and the bot makes the largest such margin as small as it
+/// can. The opponent's range then plays no part, so the solution is safe whatever it is.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_safe<P: Policy>(
+    game: &Holdem,
+    policy: &P,
+    root: &HoldemState,
+    board: &[Card; 4],
+    ranges: [&[f64]; 2],
+    iterations: usize,
+    threads: usize,
+    opponent: usize,
+    safety: Safety,
+) -> TurnSolution {
+    let values = |hands: &Hands, bot_reach: &[f32]| {
+        blueprint_values(game, policy, root, board, hands, 1 - opponent, bot_reach)
+    };
+    solve_core(
+        game,
+        root,
+        board,
+        ranges,
+        iterations,
+        threads,
+        Discount::DEFAULT,
+        Some((opponent, safety, values)),
+    )
+}
+
+/// Which gadget safe re-solving uses (`solve_safe`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Safety {
+    /// Each opponent hand may take its allowed value instead of playing.
+    Resolve,
+    /// The opponent plays the hands that gain most over their allowed values.
+    Maxmargin,
+}
+
+/// For each hand of the bot's opponent, its best-response counterfactual value at turn state
+/// `state` against the bot (`bot`, reaching here with `bot_reach`) playing the blueprint
+/// `policy`, over the blueprint's whole tree: every bet size, on the river too. These are the
+/// values safe re-solving must not exceed.
+fn blueprint_values<P: Policy>(
+    game: &Holdem,
+    policy: &P,
+    state: &HoldemState,
+    board: &[Card; 4],
+    hands: &Hands,
+    bot: usize,
+    bot_reach: &[f32],
+) -> Vec<f32> {
+    let buckets = game.bucketer().range_buckets(board);
+    best_against_blueprint(game, policy, state, hands, None, bot, bot_reach, &buckets, board)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn best_against_blueprint<P: Policy>(
+    game: &Holdem,
+    policy: &P,
+    state: &HoldemState,
+    hands: &Hands,
+    river: Option<usize>,
+    bot: usize,
+    bot_reach: &[f32],
+    buckets: &[u16],
+    board: &[Card; 4],
+) -> Vec<f32> {
+    let n = hands.len();
+    let bb = BIG_BLIND as f32;
+    if bot_reach.iter().all(|w| *w == 0.0) {
+        return vec![0.0; n];
+    }
+    let terminal = matches!(game.turn(state), Turn::Terminal);
+    if river.is_none() && (state.street() == 3 || (terminal && state.folder().is_none())) {
+        let mut out = vec![0f32; n];
+        for r in 0..RIVERS {
+            let card = hands.rivers[r].card;
+            let river_buckets =
+                game.bucketer().range_buckets(&[board[0], board[1], board[2], board[3], card]);
+            let v = best_against_blueprint(
+                game,
+                policy,
+                state,
+                hands,
+                Some(r),
+                bot,
+                &hands.on_river(r, bot_reach),
+                &river_buckets,
+                board,
+            );
+            out.iter_mut().zip(v).for_each(|(o, x)| *o += x);
+        }
+        out.iter_mut().for_each(|o| *o /= RIVERS_PER_PAIR);
+        return out;
+    }
+    if terminal {
+        let mut v = match state.folder() {
+            Some(folder) => {
+                let lost = state.committed(folder) as f32 / bb;
+                let sign = if folder == bot { lost } else { -lost };
+                let mut v = hands.fold_value(river, bot_reach);
+                v.iter_mut().for_each(|x| *x *= sign);
+                v
+            }
+            None => hands.showdown(river.expect("showdowns are on the river"), bot_reach),
+        };
+        if state.folder().is_none() {
+            let stake = state.committed(0).min(state.committed(1)) as f32 / bb;
+            v.iter_mut().for_each(|x| *x *= stake);
+        }
+        return v;
+    }
+    let Turn::Player(player) = game.turn(state) else { unreachable!("the cards are dealt") };
+    let legal = game.legal_actions(state);
+    if player == bot {
+        let mut by_bucket: HashMap<u16, Vec<f64>> = HashMap::new();
+        for &c in &hands.combo {
+            by_bucket.entry(buckets[c]).or_insert_with(|| {
+                strategy_or_call(policy, game.info_key_with_bucket(state, buckets[c]), &legal)
+            });
+        }
+        let probs: Vec<&Vec<f64>> = hands.combo.iter().map(|&c| &by_bucket[&buckets[c]]).collect();
+        let mut out = vec![0f32; n];
+        for (a, action) in legal.iter().enumerate() {
+            let reach: Vec<f32> = bot_reach.iter().zip(&probs).map(|(w, p)| w * p[a] as f32).collect();
+            let v = best_against_blueprint(
+                game,
+                policy,
+                &game.apply(state, *action),
+                hands,
+                river,
+                bot,
+                &reach,
+                buckets,
+                board,
+            );
+            out.iter_mut().zip(v).for_each(|(o, x)| *o += x);
+        }
+        out
+    } else {
+        let mut best = vec![f32::NEG_INFINITY; n];
+        for action in legal.iter() {
+            let v = best_against_blueprint(
+                game,
+                policy,
+                &game.apply(state, *action),
+                hands,
+                river,
+                bot,
+                bot_reach,
+                buckets,
+                board,
+            );
+            best.iter_mut().zip(v).for_each(|(b, x)| *b = b.max(x));
+        }
+        best
+    }
+}
+
+/// The re-solving gadget for `player`, whose hands may win at most `values`. With `Resolve` the
+/// table holds each hand's choice between playing the subgame (action 0) and taking its value
+/// (action 1); with `Maxmargin`, the opponent's choice of hand (one action per hand), and `mass`
+/// the bot's weight against each hand, for margins per unit.
+struct Gadget {
+    player: usize,
+    safety: Safety,
+    values: Vec<f32>,
+    mass: Vec<f32>,
+    table: Table,
+}
+
+impl Gadget {
+    /// The player's weights entering the subgame, from its range `range`, given the gadget's
+    /// current strategy `choice`; and the weights its own average strategy is kept with.
+    fn entering(&self, range: &[f32], choice: &[f32]) -> (Vec<f32>, Vec<f32>) {
+        let n = range.len();
+        match self.safety {
+            Safety::Resolve => {
+                let w: Vec<f32> = range.iter().zip(&choice[..n]).map(|(r, p)| r * p).collect();
+                (w.clone(), w)
+            }
+            Safety::Maxmargin => {
+                let w =
+                    choice.iter().zip(&self.mass).map(|(q, m)| if *m > 0.0 { q / m } else { 0.0 }).collect();
+                (w, range.to_vec())
+            }
+        }
+    }
+
+    /// Updates the gadget from the player's values `value` of playing each hand.
+    fn update(&mut self, value: &[f32], choice: &[f32], range: &[f32]) {
+        let n = value.len();
+        match self.safety {
+            Safety::Resolve => {
+                for h in 0..n {
+                    let (play, take) = (choice[h], choice[n + h]);
+                    let mixed = play * value[h] + take * self.values[h];
+                    self.table.regrets[h] += value[h] - mixed;
+                    self.table.regrets[n + h] += self.values[h] - mixed;
+                    self.table.sums[h] += range[h] * play;
+                    self.table.sums[n + h] += range[h] * take;
+                }
+            }
+            Safety::Maxmargin => {
+                let margin: Vec<f32> = (0..n)
+                    .map(|h| {
+                        if self.mass[h] > 0.0 {
+                            (value[h] - self.values[h]) / self.mass[h]
+                        } else {
+                            f32::MIN
+                        }
+                    })
+                    .collect();
+                let mixed: f32 = (0..n).filter(|h| self.mass[*h] > 0.0).map(|h| choice[h] * margin[h]).sum();
+                for h in 0..n {
+                    if self.mass[h] > 0.0 {
+                        self.table.regrets[h] += margin[h] - mixed;
+                        self.table.sums[h] += choice[h];
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
+    game: &Holdem,
+    root: &HoldemState,
+    board: &[Card; 4],
+    ranges: [&[f64]; 2],
+    iterations: usize,
+    threads: usize,
+    discount: Discount,
+    alternative: Option<(usize, Safety, F)>,
+) -> TurnSolution {
     assert_eq!(root.street(), 2, "turn re-solving starts on the turn");
     // Hands neither player holds to any real degree change little; leaving them out makes the
     // vectors shorter.
@@ -514,17 +774,60 @@ pub fn solve_with(
         .map(|_| Mutex::new(RiverStore { tables: tree.river.iter().map(|&a| Table::new(a, n)).collect() }))
         .collect();
     let walker = Walker { nodes: &tree.nodes, hands: &hands, threads: threads.max(1), deals: tree.deals };
+    let mut gadget = alternative.map(|(player, safety, values)| Gadget {
+        player,
+        safety,
+        values: values(&hands, &reach[1 - player]),
+        mass: hands.compatible(&reach[1 - player]),
+        table: match safety {
+            Safety::Resolve => Table::new(2, n),
+            Safety::Maxmargin => Table::new(1, n),
+        },
+    });
     for t in 1..=iterations {
         for traverser in 0..2 {
-            let (own, opponent) = (&reach[traverser], &reach[1 - traverser]);
-            let dealt = walker.rivers(&turn, &rivers, traverser, own, opponent);
-            walker.turn(&mut turn, &dealt, 0, traverser, own, opponent);
+            let (mut own, mut opponent) = (reach[traverser].clone(), reach[1 - traverser].clone());
+            // With a gadget, its player enters the subgame with the weights the gadget chooses.
+            let choice = gadget.as_ref().map(|g| match g.safety {
+                Safety::Resolve => g.table.strategy(2, n),
+                Safety::Maxmargin => {
+                    let mut q = g.table.strategy(1, n);
+                    // One choice among all hands: regret matching over them.
+                    let total: f32 = g.table.regrets.iter().map(|r| r.max(0.0)).sum();
+                    for (x, r) in q.iter_mut().zip(&g.table.regrets) {
+                        *x = if total > 0.0 { r.max(0.0) / total } else { 1.0 / n as f32 };
+                    }
+                    q
+                }
+            });
+            let mut sums_with = None;
+            if let (Some(g), Some(c)) = (&gadget, &choice) {
+                let (enter, keep) = g.entering(&reach[g.player], c);
+                if g.player == traverser {
+                    own = enter;
+                    sums_with = Some(keep);
+                } else {
+                    opponent = enter;
+                }
+            }
+            let dealt =
+                walker.rivers(&turn, &rivers, traverser, sums_with.as_deref().unwrap_or(&own), &opponent);
+            let value =
+                walker.turn(&mut turn, &dealt, 0, traverser, sums_with.as_deref().unwrap_or(&own), &opponent);
+            if let (Some(g), Some(c)) = (gadget.as_mut(), &choice) {
+                if g.player == traverser {
+                    g.update(&value, c, &reach[traverser]);
+                }
+            }
         }
         let t = t as f64;
         let weight = |power: f64| (t.powf(power) / (t.powf(power) + 1.0)) as f32;
         let (positive, negative) = (weight(discount.alpha), weight(discount.beta));
         let average = (t / (t + 1.0)).powf(discount.gamma) as f32;
         turn.iter_mut().for_each(|table| table.discount(positive, negative, average));
+        if let Some(g) = gadget.as_mut() {
+            g.table.discount(positive, negative, average);
+        }
         walker.each_river(&rivers, |_, store| {
             store.tables.iter_mut().for_each(|table| table.discount(positive, negative, average));
         });
@@ -947,6 +1250,148 @@ mod tests {
         assert!(hands.cards[i].iter().all(|x| !hands.cards[j].contains(x)));
         let both = (0..RIVERS).filter(|&r| hands.rivers[r].mask[i] * hands.rivers[r].mask[j] == 1.0).count();
         assert_eq!(both as f32, RIVERS_PER_PAIR);
+    }
+}
+
+#[cfg(test)]
+mod safety {
+    use super::*;
+    use crate::holdem::abstraction::CategoryBuckets;
+    use crate::holdem::eval::parse;
+    use std::sync::Arc;
+
+    /// A blueprint that never learned anything: it checks or calls everywhere.
+    struct Calling;
+
+    impl Policy for Calling {
+        fn probs(&self, _key: InfoKey, actions: usize) -> Vec<f64> {
+            vec![1.0 / actions as f64; actions]
+        }
+
+        fn contains(&self, _key: InfoKey) -> bool {
+            false
+        }
+    }
+
+    /// For the opponent's hands: how far its best response to `solution` exceeds `allowed`, per
+    /// unit of the bot's weight against the hand at most, and over the range it really holds.
+    pub(super) fn excess(
+        solution: &TurnSolution,
+        board: &[Card; 4],
+        bot_range: &[f64],
+        allowed: &[f32],
+        real: &[f64],
+    ) -> (f64, f64) {
+        let hands = Hands::new(board, |c| solution.hand_of_combo[c].is_some());
+        let bot: Vec<f32> = hands.combo.iter().map(|&c| bot_range[c] as f32).collect();
+        let best = solution.best_response(0, None, 0, &bot, &hands);
+        let mass = hands.compatible(&bot);
+        let (mut worst, mut total, mut weight) = (f64::MIN, 0f64, 0f64);
+        for (h, &c) in hands.combo.iter().enumerate() {
+            let over = (best[h] - allowed[h]) as f64;
+            worst = worst.max(over / (mass[h] as f64).max(1e-9));
+            total += over * real[c];
+            weight += mass[h] as f64 * real[c];
+        }
+        (worst, total / weight)
+    }
+
+    /// The opponent's best response, hand by hand, to `solution`.
+    pub(super) fn best_values(solution: &TurnSolution, board: &[Card; 4], bot_range: &[f64]) -> Vec<f32> {
+        let hands = Hands::new(board, |c| solution.hand_of_combo[c].is_some());
+        let bot: Vec<f32> = hands.combo.iter().map(|&c| bot_range[c] as f32).collect();
+        solution.best_response(0, None, 0, &bot, &hands)
+    }
+
+    pub(super) fn setup() -> (Holdem, HoldemState, [Card; 4], Vec<f64>, Vec<f64>, Vec<f64>) {
+        let game = Holdem::new(Arc::new(CategoryBuckets));
+        let c = parse("Kh 9d 5c 2s");
+        let board = [c[0], c[1], c[2], c[3]];
+        let mut root = game.deal([[48, 49], [50, 51]], &[c[0], c[1], c[2], c[3], 0]);
+        while root.street() < 2 {
+            root = game.apply(&root, CALL);
+        }
+        let used = board.iter().fold(0u64, |m, c| m | 1 << c);
+        let combos = all_combos();
+        let open = |h: &[Card; 2]| used & (1 << h[0] | 1 << h[1]) == 0;
+        // What the bot believes: the opponent holds no king or ace, nearly. What it holds: anything.
+        let strong = |h: &[Card; 2]| h.iter().any(|c| c / 4 >= 11);
+        let believed: Vec<f64> = combos
+            .iter()
+            .map(|h| {
+                if !open(h) {
+                    0.0
+                } else if strong(h) {
+                    0.02
+                } else {
+                    1.0
+                }
+            })
+            .collect();
+        let real: Vec<f64> = combos.iter().map(|h| if open(h) { 1.0 } else { 0.0 }).collect();
+        let bot = real.clone();
+        (game, root, board, believed, real, bot)
+    }
+
+    #[test]
+    fn safe_solving_protects_the_hands_a_wrong_belief_leaves_out() {
+        let (game, root, board, believed, real, bot) = setup();
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(8);
+        let equilibrium = solve(&game, &root, &board, [&real, &bot], 100, threads);
+        let allowed = best_values(&equilibrium, &board, &bot);
+        let ranges: [&[f64]; 2] = [&believed, &bot];
+        let unsafe_ = solve(&game, &root, &board, ranges, 100, threads);
+        let given = allowed.clone();
+        let safe = solve_core(
+            &game,
+            &root,
+            &board,
+            ranges,
+            100,
+            threads,
+            Discount::DEFAULT,
+            Some((0, Safety::Maxmargin, move |_: &Hands, _: &[f32]| given)),
+        );
+        let (unsafe_worst, unsafe_total) = excess(&unsafe_, &board, &bot, &allowed, &real);
+        let (safe_worst, safe_total) = excess(&safe, &board, &bot, &allowed, &real);
+        assert!(unsafe_worst > 1.0, "the wrong belief should be costly: {unsafe_worst}");
+        assert!(safe_worst < unsafe_worst / 3.0, "safe {safe_worst}, unsafe {unsafe_worst}");
+        assert!(safe_total < unsafe_total, "safe {safe_total}, unsafe {unsafe_total}");
+    }
+
+    #[test]
+    #[ignore]
+    fn print_what_a_wrong_belief_costs_with_and_without_safety() {
+        let (game, root, board, believed, real, bot) = setup();
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        // What each opponent hand wins against an equilibrium solved with the range it really holds.
+        let equilibrium = solve(&game, &root, &board, [&real, &bot], 200, threads);
+        let allowed = best_values(&equilibrium, &board, &bot);
+        let (ew, et) = excess(&equilibrium, &board, &bot, &allowed, &real);
+        println!("equilibrium itself: worst {ew:.4}, over the real range {et:.4}");
+        let ranges: [&[f64]; 2] = [&believed, &bot];
+        for iterations in [100, 200] {
+            let unsafe_ = solve(&game, &root, &board, ranges, iterations, threads);
+            let (uw, ut) = excess(&unsafe_, &board, &bot, &allowed, &real);
+            println!("{iterations} iterations, unsafe: worst {uw:.4} bb, over the real range {ut:.4}");
+            for safety in [Safety::Resolve, Safety::Maxmargin] {
+                let given = allowed.clone();
+                let safe = solve_core(
+                    &game,
+                    &root,
+                    &board,
+                    ranges,
+                    iterations,
+                    threads,
+                    Discount::DEFAULT,
+                    Some((0, safety, move |_: &Hands, _: &[f32]| given)),
+                );
+                let (sw, st) = excess(&safe, &board, &bot, &allowed, &real);
+                println!(
+                    "{iterations} iterations, {safety:?}: worst {sw:.4} bb, over the real range {st:.4}"
+                );
+            }
+        }
     }
 }
 
