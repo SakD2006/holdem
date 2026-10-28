@@ -3,6 +3,7 @@ package com.saksham.poker.ai;
 import com.saksham.poker.ai.blueprint.AdaptiveBlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintTable;
+import com.saksham.poker.ai.blueprint.Parallel;
 import com.saksham.poker.ai.blueprint.CardBuckets;
 import com.saksham.poker.common.protocol.dto.BotLevel;
 
@@ -52,9 +53,19 @@ public final class Strategies {
      */
     public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
             boolean adapt) {
+        return expert(buckets, blueprint, resolveIterations, 0, adapt, Parallel.SEQUENTIAL);
+    }
+
+    /**
+     * The Expert level, with turn search if {@code turnIterations} is above 0: the turn and river
+     * re-solved for every hand when the turn card comes ({@code TurnSolver}), its river cards run
+     * on {@code parallel}.
+     */
+    public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
+            int turnIterations, boolean adapt, Parallel parallel) {
         AdaptiveStrategy fallback = new AdaptiveStrategy(HARD_DEALS);
         return adapt
-                ? new AdaptiveBlueprintStrategy(buckets, blueprint, fallback, resolveIterations)
-                : new BlueprintStrategy(buckets, blueprint, fallback, resolveIterations);
+                ? new AdaptiveBlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, parallel)
+                : new BlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, parallel);
     }
 }

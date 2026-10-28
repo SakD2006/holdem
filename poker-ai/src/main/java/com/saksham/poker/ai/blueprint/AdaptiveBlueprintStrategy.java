@@ -62,6 +62,12 @@ public final class AdaptiveBlueprintStrategy extends BlueprintStrategy {
         super(buckets, table, fallback, resolveIterations);
     }
 
+    /** As {@link BlueprintStrategy#BlueprintStrategy(CardBuckets, BlueprintTable, BotStrategy, int, int, Parallel)}. */
+    public AdaptiveBlueprintStrategy(CardBuckets buckets, BlueprintTable table, BotStrategy fallback,
+            int resolveIterations, int turnIterations, Parallel parallel) {
+        super(buckets, table, fallback, resolveIterations, turnIterations, parallel);
+    }
+
     @Override
     public String name() {
         return "blueprint-adaptive";

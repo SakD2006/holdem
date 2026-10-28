@@ -71,12 +71,14 @@ SLF4J + Logback.
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 200000 --bots easy,easy,solid,solid,simulation,simulation"   # arena: bots against bots
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 50000 --bots blueprint,adaptive --abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin"   # Expert (trained) bot
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.LbrMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --bot blueprint-adaptive --model caller --deals 20000"   # LBR against the playing bot (Java)
+./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.DecisionTimeMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --hands 60 --turn 100"   # Expert bot's decision time by street, and memory
 (cd trainer && cargo test --release)                             # trainer: solvers checked on Kuhn and Leduc poker
 python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every solver, CSV + chart in trainer/runs/
 (cd trainer && cargo run --release -- abstraction --out runs/abstraction-h200.bin --buckets 200)   # card buckets (histogram k-means), ~4 min
 (cd trainer && cargo run --release -- holdem --abstraction runs/abstraction-50.bin --iterations 20000000 --save runs/bp.bin)
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-50.bin --blueprint runs/bp.bin)   # strength: LBR, lower is better
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200)   # with river re-solving
+(cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200 --resolve-turn 100 --per-deal runs/x.txt)   # with turn search too; compare runs deal by deal with py/paired.py
 java -cp poker-common/target/classes:poker-engine/target/classes:poker-engine/target/test-classes \
      com.saksham.poker.engine.hand.EngineConsoleDemo            # print one random hand (after test-compile)
 ./mvnw verify -DexcludedTags=                                   # also run tests tagged db and perf
@@ -141,7 +143,10 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
   trainer's game, buckets, keys or river solver, rewrite the fixtures
   (`cd trainer && cargo run --release -- fixtures --out ../poker-ai/src/test/resources/blueprint-fixtures.txt`)
   and make `TrainerFixturesTest` pass. It needs `blueprint.abstraction` and `blueprint.strategy` in
-  `server.properties`; the files live in `trainer/runs/` (not in git).
+  `server.properties`; the files live in `trainer/runs/` (not in git). `blueprint.adapt=false` turns
+  the adaptation layer off (better against strong players); `blueprint.turn.iterations` turns on turn
+  search (`TurnSolver`, a port of `trainer/src/holdem/turn.rs`). poker-ai starts no threads: a turn
+  solve runs its 48 river cards through `Parallel`, which the server backs with `TurnSearchThreads`.
 - A bot's memory of opponents (`OpponentBook`, inside its `TableObserver`) may hold only what the
   whole table saw. Hole cards go in only from a `Showdown` message. Never feed it from `HandRecord`,
   the database or the engine.

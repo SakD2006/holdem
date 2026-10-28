@@ -8,6 +8,7 @@ import com.saksham.poker.ai.blueprint.AdaptiveBlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintTable;
 import com.saksham.poker.ai.blueprint.LocalBestResponse;
+import com.saksham.poker.ai.blueprint.Parallel;
 import java.io.IOException;
 import java.util.List;
 
@@ -16,7 +17,7 @@ import java.util.List;
  *
  * <pre>
  * LbrMain --abstraction FILE --blueprint FILE [--bot blueprint|blueprint-adaptive] [--model caller]
- *         [--model-hands 2000] [--deals 2000] [--seed 1] [--resolve 200]
+ *         [--model-hands 2000] [--deals 2000] [--seed 1] [--resolve 200] [--resolve-turn 0]
  * </pre>
  *
  * With {@code --model}, the adaptive bot first plays that opponent in the arena for
@@ -37,6 +38,7 @@ public final class LbrMain {
         int deals = 2_000;
         long seed = 1;
         int resolve = 200;
+        int turn = 0;
         try {
             for (int i = 0; i + 1 < args.length; i += 2) {
                 switch (args[i]) {
@@ -48,6 +50,7 @@ public final class LbrMain {
                     case "--deals" -> deals = Integer.parseInt(args[i + 1]);
                     case "--seed" -> seed = Long.parseLong(args[i + 1]);
                     case "--resolve" -> resolve = Integer.parseInt(args[i + 1]);
+                    case "--resolve-turn" -> turn = Integer.parseInt(args[i + 1]);
                     default -> throw new IllegalArgumentException("Unknown option " + args[i] + ".");
                 }
             }
@@ -60,9 +63,10 @@ public final class LbrMain {
             AbstractionData buckets = AbstractionData.read(ArenaMain.map(abstractionFile));
             BlueprintTable table = BlueprintTable.read(ArenaMain.map(blueprintFile));
             BlueprintStrategy bot = switch (kind) {
-                case "blueprint" -> new BlueprintStrategy(buckets, table, new AdaptiveStrategy(600), resolve);
+                case "blueprint" -> new BlueprintStrategy(buckets, table, new AdaptiveStrategy(600), resolve, turn,
+                        Parallel.SEQUENTIAL);
                 case "blueprint-adaptive" -> new AdaptiveBlueprintStrategy(buckets, table, new AdaptiveStrategy(600),
-                        resolve);
+                        resolve, turn, Parallel.SEQUENTIAL);
                 default -> throw new IllegalArgumentException("--bot is blueprint or blueprint-adaptive.");
             };
             Tendencies habits = Tendencies.TYPICAL;

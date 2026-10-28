@@ -124,7 +124,7 @@ class LocalBestResponseTest {
         Tendencies habits = overFolder();
         int[] board = java.util.Arrays.copyOf(codes(TURN), 5);
         Observation anyone = turnFirst(codes("7c 3d"), habits);
-        BlueprintStrategy.Replay shared = BlueprintStrategy.Replay.of(anyone, BUCKETS, EMPTY, adaptive.temper(anyone));
+        BlueprintStrategy.Replay shared = BlueprintStrategy.Replay.of(anyone, BUCKETS, EMPTY, adaptive.temper(anyone), null);
         int[] legal = shared.hand.legalActions();
         double[] hands = new double[Cards.COMBOS];
         for (int c = 0; c < Cards.COMBOS; c++) {
@@ -138,7 +138,7 @@ class LocalBestResponseTest {
                 continue;
             }
             Observation seen = turnFirst(Cards.combo(c), habits);
-            BlueprintStrategy.Replay own = BlueprintStrategy.Replay.of(seen, BUCKETS, EMPTY, adaptive.temper(seen));
+            BlueprintStrategy.Replay own = BlueprintStrategy.Replay.of(seen, BUCKETS, EMPTY, adaptive.temper(seen), null);
             int bucket = BUCKETS.bucket(2, own.hole[0], own.hole[1], own.board);
             double[] base = EMPTY.strategyOrCall(own.hand.key(bucket), legal);
             double[] live = adaptive.adjust(seen, own, legal, base, new Random(5));

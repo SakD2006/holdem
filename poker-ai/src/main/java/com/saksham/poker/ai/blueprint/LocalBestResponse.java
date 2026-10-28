@@ -166,6 +166,14 @@ public final class LocalBestResponse {
                 if (street > 0) {
                     wins = WinTable.of(board, shown, random);
                 }
+                if (street == 2) {
+                    replay.turnRoot = state;
+                    replay.turnRanges = ranges.atTurn();
+                    if (strategy.turnIterations() > 0) {
+                        replay.turnSolution = TurnSolver.solve(state, board, replay.turnRanges, strategy.turnIterations(),
+                                Parallel.SEQUENTIAL);
+                    }
+                }
                 if (street == 3) {
                     replay.riverRoot = state;
                     replay.riverRanges = ranges.atRiver();
@@ -200,9 +208,7 @@ public final class LocalBestResponse {
                 choice = pick(strategy.table().strategyOrCall(state.key(bucket), legal), random);
             }
             // Before the river, the bot follows both players' actions in its public ranges.
-            if (street < 3) {
-                ranges.update(state, player, legal[choice], player == bot ? 0 : BlueprintStrategy.OPPONENT_FLOOR);
-            }
+            replay.follow(state, player, legal[choice]);
             state = state.apply(legal[choice]);
         }
         return payoff(state, holes, board, lbr) / (double) AbstractHand.BIG_BLIND;
@@ -289,10 +295,13 @@ public final class LocalBestResponse {
         next.riverRoot = replay.riverRoot;
         next.riverRanges = replay.riverRanges;
         next.solution = replay.solution;
+        next.turnRoot = replay.turnRoot;
+        next.turnRanges = replay.turnRanges;
+        next.turnSolution = replay.turnSolution;
         next.ranges = replay.ranges;
         if (replay.hand.street() < 3) {
             next.ranges = replay.ranges.copy();
-            next.ranges.update(replay.hand, 1 - replay.me, action, BlueprintStrategy.OPPONENT_FLOOR);
+            next.follow(replay.hand, 1 - replay.me, action);
         }
         next.hand = after;
         double[][] policy = strategy.policies(habits, next, answers, range, wins);

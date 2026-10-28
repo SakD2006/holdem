@@ -2,6 +2,8 @@ package com.saksham.poker.server.io;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.saksham.poker.ai.blueprint.Parallel;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -16,7 +18,7 @@ class BlueprintFilesTest {
         ServerConfig config = new ServerConfig(new Properties());
         assertThat(config.blueprintAbstraction()).isEmpty();
         assertThat(config.blueprintResolveIterations()).isEqualTo(200);
-        assertThat(BlueprintFiles.load(config)).isEmpty();
+        assertThat(BlueprintFiles.load(config, Parallel.SEQUENTIAL)).isEmpty();
     }
 
     @Test
@@ -30,6 +32,6 @@ class BlueprintFilesTest {
         ServerConfig config = new ServerConfig(properties);
         assertThat(config.blueprintAbstraction()).contains(notAbstraction);
         assertThat(config.blueprintResolveIterations()).isEqualTo(50);
-        assertThat(BlueprintFiles.load(config)).isEmpty();
+        assertThat(BlueprintFiles.load(config, Parallel.SEQUENTIAL)).isEmpty();
     }
 }

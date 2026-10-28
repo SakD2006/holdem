@@ -11,8 +11,9 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Plays a strategy trained by the trainer (`trainer/`), heads-up: the blueprint before the river,
- * and on the river a re-solved subgame for its exact hand.
+ * Plays a strategy trained by the trainer (`trainer/`), heads-up: the blueprint before the turn (or
+ * before the river), a re-solved turn subgame on the turn if asked ({@link TurnSolver}), and on the
+ * river a re-solved subgame for its exact hand ({@link RiverSolver}).
  *
  * <p>At every decision it rebuilds its place in the blueprint's game from the public history of the
  * hand: each real action is mapped onto the blueprint's bet sizes ({@link ActionTranslator}), and
@@ -37,10 +38,17 @@ public class BlueprintStrategy extends BotStrategy {
     private final BlueprintTable table;
     private final BotStrategy fallback;
     private final int resolveIterations;
+    private final int turnIterations;
+    private final Parallel parallel;
     private final ThreadLocal<River> lastRiver = new ThreadLocal<>();
+    private final ThreadLocal<Turn> lastTurn = new ThreadLocal<>();
 
     /** A solved river and the hand it belongs to. */
     private record River(long hand, RiverSolver.Solution solution) {
+    }
+
+    /** A solved turn and the hand it belongs to. */
+    private record Turn(long hand, TurnSolver.Solution solution) {
     }
 
     /**
@@ -48,10 +56,22 @@ public class BlueprintStrategy extends BotStrategy {
      */
     public BlueprintStrategy(CardBuckets abstraction, BlueprintTable table, BotStrategy fallback,
             int resolveIterations) {
+        this(abstraction, table, fallback, resolveIterations, 0, Parallel.SEQUENTIAL);
+    }
+
+    /**
+     * @param resolveIterations iterations of river re-solving, or 0 to play the river buckets
+     * @param turnIterations iterations of turn re-solving, or 0 to play the turn buckets
+     * @param parallel how a turn solve runs its river cards
+     */
+    public BlueprintStrategy(CardBuckets abstraction, BlueprintTable table, BotStrategy fallback,
+            int resolveIterations, int turnIterations, Parallel parallel) {
         this.abstraction = abstraction;
         this.table = table;
         this.fallback = fallback;
         this.resolveIterations = resolveIterations;
+        this.turnIterations = turnIterations;
+        this.parallel = parallel;
     }
 
     @Override
@@ -65,13 +85,17 @@ public class BlueprintStrategy extends BotStrategy {
         if (!history.headsUp() || seen.holeCards().size() != 2 || history.bigBlindAmount() <= 0) {
             return fallback.decide(seen, random);
         }
-        Replay replay = Replay.of(seen, abstraction, table, temper(seen));
+        Replay replay = Replay.of(seen, abstraction, table, temper(seen), turnIterations > 0 ? this::turn : null);
         if (replay == null) {
             return fallback.decide(seen, random);
         }
         AbstractHand hand = replay.hand;
         int[] legal = hand.legalActions();
         double[] probs = null;
+        if (hand.street() == 2 && turnIterations > 0 && replay.turnRoot != null) {
+            replay.turnSolution = turn(replay);
+            probs = replay.turnSolution.probabilities(hand, Cards.comboIndex(replay.hole[0], replay.hole[1]));
+        }
         if (hand.street() == 3 && resolveIterations > 0 && replay.riverRoot != null) {
             replay.solution = river(replay);
             probs = replay.solution.probabilities(hand, Cards.comboIndex(replay.hole[0], replay.hole[1]));
@@ -113,13 +137,15 @@ public class BlueprintStrategy extends BotStrategy {
         AbstractHand hand = replay.hand;
         int[] buckets = abstraction.rangeBuckets(hand.street(), replay.board);
         boolean resolved = hand.street() == 3 && resolveIterations > 0 && replay.solution != null;
+        boolean turnSolved = hand.street() == 2 && replay.turnSolution != null;
         double[][] out = new double[Cards.COMBOS][];
         double[][] byBucket = new double[256][];
         for (int c = 0; c < Cards.COMBOS; c++) {
             if (hands[c] <= 0) {
                 continue;
             }
-            double[] probs = resolved ? replay.solution.probabilities(hand, c) : null;
+            double[] probs = resolved ? replay.solution.probabilities(hand, c)
+                    : turnSolved ? replay.turnSolution.probabilities(hand, c) : null;
             if (probs == null) {
                 int b = buckets[c];
                 if (byBucket[b] == null) {
@@ -134,6 +160,10 @@ public class BlueprintStrategy extends BotStrategy {
 
     int resolveIterations() {
         return resolveIterations;
+    }
+
+    int turnIterations() {
+        return turnIterations;
     }
 
     CardBuckets buckets() {
@@ -153,6 +183,18 @@ public class BlueprintStrategy extends BotStrategy {
         RiverSolver.Solution solution =
                 RiverSolver.solve(replay.riverRoot, replay.board, replay.riverRanges, resolveIterations);
         lastRiver.set(new River(replay.riverKey, solution));
+        return solution;
+    }
+
+    /** The turn solution for this hand, solved once per thread and reused. */
+    TurnSolver.Solution turn(Replay replay) {
+        Turn cached = lastTurn.get();
+        if (cached != null && cached.hand == replay.turnKey) {
+            return cached.solution;
+        }
+        TurnSolver.Solution solution =
+                TurnSolver.solve(replay.turnRoot, replay.board, replay.turnRanges, turnIterations, parallel);
+        lastTurn.set(new Turn(replay.turnKey, solution));
         return solution;
     }
 
@@ -193,6 +235,12 @@ public class BlueprintStrategy extends BotStrategy {
         AbstractHand hand;
         AbstractHand riverRoot;
         double[][] riverRanges;
+        /** Where the turn begins, both ranges there, and the turn solution once there is one. */
+        AbstractHand turnRoot;
+        double[][] turnRanges;
+        TurnSolver.Solution turnSolution;
+        /** Identifies the hand and its betting up to the turn: the turn cache's key. */
+        long turnKey;
         /** The public ranges and the opponent's model range, up to the current decision. */
         Ranges ranges;
         /** The river solution, once there is one. */
@@ -201,8 +249,13 @@ public class BlueprintStrategy extends BotStrategy {
         long riverKey;
         private long running;
 
-        /** Rebuilds the hand, or returns null if the real betting cannot be followed. */
-        static Replay of(Observation seen, CardBuckets abstraction, BlueprintTable table, double temper) {
+        /**
+         * Rebuilds the hand, or returns null if the real betting cannot be followed. With
+         * {@code turns}, turn actions are followed with the turn solution it gives (else with the
+         * blueprint).
+         */
+        static Replay of(Observation seen, CardBuckets abstraction, BlueprintTable table, double temper,
+                java.util.function.Function<Replay, TurnSolver.Solution> turns) {
             HandHistory history = seen.history();
             Replay r = new Replay();
             r.me = history.smallBlind() ? 0 : 1;
@@ -232,9 +285,10 @@ public class BlueprintStrategy extends BotStrategy {
                 }
                 r.running = mix(r.running ^ (a.streetTotal() * 31 + a.type().ordinal()));
                 int action = translate(hand, a, scale, unit(mix(r.running + i)));
-                if (hand.street() < 3) {
-                    ranges.update(hand, actor, action, actor == r.me ? 0 : OPPONENT_FLOOR);
+                if (hand.street() == 2 && turns != null && r.turnSolution == null) {
+                    r.turnSolution = turns.apply(r);
                 }
+                r.follow(hand, actor, action);
                 hand = r.advance(hand, action);
             }
             int street = seen.board().isEmpty() ? 0 : seen.board().size() - 2;
@@ -251,9 +305,25 @@ public class BlueprintStrategy extends BotStrategy {
             return r;
         }
 
-        /** Applies an action, noting the moment the river begins. */
+        /**
+         * Follows an action before the river in the public ranges: with the turn solution on the
+         * turn if there is one, else with the blueprint.
+         */
+        void follow(AbstractHand hand, int actor, int action) {
+            if (hand.street() < 3) {
+                ranges.update(hand, actor, action, actor == me ? 0 : OPPONENT_FLOOR,
+                        hand.street() == 2 ? turnSolution : null);
+            }
+        }
+
+        /** Applies an action, noting the moments the turn and the river begin. */
         private AbstractHand advance(AbstractHand hand, int action) {
             AbstractHand next = hand.apply(action);
+            if (turnRoot == null && next.street() == 2) {
+                turnRoot = next;
+                turnRanges = ranges.atTurn();
+                turnKey = mix(running ^ (long) board[3] << 12 ^ 0x7L);
+            }
             if (riverRoot == null && next.street() == 3) {
                 riverRoot = next;
                 riverKey = mix(running ^ (long) board[3] << 6 ^ board[4]);
@@ -346,6 +416,14 @@ public class BlueprintStrategy extends BotStrategy {
 
         /** Multiplies the actor's range by the blueprint's chance of {@code action} with each hand. */
         void update(AbstractHand hand, int actor, int action, double floor) {
+            update(hand, actor, action, floor, null);
+        }
+
+        /**
+         * As {@link #update(AbstractHand, int, int, double)}, but with the chances {@code turn} gives
+         * where it covers the hand (the blueprint's elsewhere).
+         */
+        void update(AbstractHand hand, int actor, int action, double floor, TurnSolver.Solution turn) {
             bucketsOn(hand.street());
             int[] legal = hand.legalActions();
             int choice = 0;
@@ -359,26 +437,39 @@ public class BlueprintStrategy extends BotStrategy {
                 if (w[c] == 0) {
                     continue;
                 }
-                int b = buckets[c];
-                if (!known[b]) {
-                    byBucket[b] = table.strategyOrCall(hand.key(b), legal)[choice];
-                    known[b] = true;
-                }
-                w[c] *= Math.max(byBucket[b], floor);
+                w[c] *= Math.max(chance(hand, legal, choice, c, turn, byBucket, known), floor);
             }
             if (actor == opponent) {
                 for (int c = 0; c < Cards.COMBOS; c++) {
                     if (model[c] == 0) {
                         continue;
                     }
-                    int b = buckets[c];
-                    if (!known[b]) {
-                        byBucket[b] = table.strategyOrCall(hand.key(b), legal)[choice];
-                        known[b] = true;
-                    }
-                    model[c] *= (1 - temper) * byBucket[b] + temper;
+                    model[c] *= (1 - temper) * chance(hand, legal, choice, c, turn, byBucket, known) + temper;
                 }
             }
+        }
+
+        /** The chance of {@code legal[choice]} with hand {@code c}: re-solved if covered, else the blueprint's. */
+        private double chance(AbstractHand hand, int[] legal, int choice, int c, TurnSolver.Solution turn,
+                double[] byBucket, boolean[] known) {
+            if (turn != null) {
+                double[] solved = turn.probabilities(hand, c);
+                if (solved != null) {
+                    return solved[choice];
+                }
+            }
+            int b = buckets[c];
+            if (!known[b]) {
+                byBucket[b] = table.strategyOrCall(hand.key(b), legal)[choice];
+                known[b] = true;
+            }
+            return byBucket[b];
+        }
+
+        /** Both ranges once the turn card is out. */
+        double[][] atTurn() {
+            removeBoard(4);
+            return new double[][] {weights[0].clone(), weights[1].clone()};
         }
 
         /** Both ranges once the whole board is out. */

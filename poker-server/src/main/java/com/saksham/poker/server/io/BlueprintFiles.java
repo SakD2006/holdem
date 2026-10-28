@@ -2,6 +2,7 @@ package com.saksham.poker.server.io;
 
 import com.saksham.poker.ai.BotStrategy;
 import com.saksham.poker.ai.Strategies;
+import com.saksham.poker.ai.blueprint.Parallel;
 import com.saksham.poker.ai.blueprint.AbstractionData;
 import com.saksham.poker.ai.blueprint.BlueprintTable;
 import java.io.IOException;
@@ -25,8 +26,11 @@ public final class BlueprintFiles {
     private BlueprintFiles() {
     }
 
-    /** The Expert strategy, shared by every Expert bot, or empty if the server has no files for it. */
-    public static Optional<BotStrategy> load(ServerConfig config) {
+    /**
+     * The Expert strategy, shared by every Expert bot, or empty if the server has no files for it.
+     * Its turn search, if on, runs river cards on {@code turnSearch}.
+     */
+    public static Optional<BotStrategy> load(ServerConfig config, Parallel turnSearch) {
         if (config.blueprintAbstraction().isEmpty() || config.blueprintStrategy().isEmpty()) {
             log.info("No Expert bots: set blueprint.abstraction and blueprint.strategy to offer them");
             return Optional.empty();
@@ -39,9 +43,10 @@ public final class BlueprintFiles {
             BlueprintTable table = BlueprintTable.read(map(strategy));
             log.info("Expert bots ready: {} information sets from {}, loaded in {} ms", table.size(), strategy,
                     (System.nanoTime() - started) / 1_000_000);
-            log.info("Expert bots adapt to opponents: {}", config.blueprintAdapt());
+            log.info("Expert bots adapt to opponents: {}; turn search: {} iterations", config.blueprintAdapt(),
+                    config.blueprintTurnIterations());
             return Optional.of(Strategies.expert(buckets, table, config.blueprintResolveIterations(),
-                    config.blueprintAdapt()));
+                    config.blueprintTurnIterations(), config.blueprintAdapt(), turnSearch));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
             log.warn("No Expert bots: could not read {} and {}: {}", abstraction.toAbsolutePath(),
                     strategy.toAbsolutePath(), e.getMessage());
