@@ -105,6 +105,27 @@ class TurnSearchTest {
     }
 
     @Test
+    void with_safe_turn_search_the_bot_plays_the_safe_solution() {
+        BlueprintStrategy safe = new BlueprintStrategy(BUCKETS, EMPTY, NEVER, 0, 3, true, Parallel.SEQUENTIAL);
+        Observation turn = seen("7c 3d", "Kh 9d 4s 2c");
+        BlueprintStrategy.Replay replay = BlueprintStrategy.Replay.of(turn, BUCKETS, EMPTY, 0, safe::turn);
+        replay.turnSolution = safe.turn(replay);
+        TurnSolver.Solution expected = TurnSolver.solveSafe(replay.turnRoot, replay.board, replay.turnRanges, 3,
+                Parallel.SEQUENTIAL, false, 1 - replay.me, TurnSolver.Safety.MAXMARGIN, BUCKETS, EMPTY);
+        TurnSolver.Solution trusting = TurnSolver.solve(replay.turnRoot, replay.board, replay.turnRanges, 3,
+                Parallel.SEQUENTIAL);
+        int differ = 0;
+        for (int c = 0; c < Cards.COMBOS; c += 5) {
+            double[] p = replay.turnSolution.probabilities(replay.hand, c);
+            assertThat(p).isEqualTo(expected.probabilities(replay.hand, c));
+            if (p != null && !java.util.Arrays.equals(p, trusting.probabilities(replay.hand, c))) {
+                differ++;
+            }
+        }
+        assertThat(differ).as("hands the safe solution plays differently").isPositive();
+    }
+
+    @Test
     void local_best_response_faces_the_bot_with_its_turn_search() {
         BlueprintStrategy plain = new BlueprintStrategy(BUCKETS, EMPTY, NEVER, 0);
         LocalBestResponse.Result searched = new LocalBestResponse(SEARCHING, Tendencies.TYPICAL,

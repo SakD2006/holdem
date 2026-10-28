@@ -44,6 +44,7 @@ public final class ServerConfig {
     private final int blueprintResolve;
     private final boolean blueprintAdapt;
     private final int blueprintTurn;
+    private final boolean blueprintTurnSafe;
 
     /** Builds the settings from properties, using the default for anything missing. */
     public ServerConfig(Properties properties) {
@@ -67,6 +68,7 @@ public final class ServerConfig {
         this.blueprintResolve = number(properties, "blueprint.resolve.iterations", 200, 0, 5_000);
         this.blueprintAdapt = flag(properties, "blueprint.adapt", true);
         this.blueprintTurn = number(properties, "blueprint.turn.iterations", 0, 0, 1_000);
+        this.blueprintTurnSafe = flag(properties, "blueprint.turn.safe", true);
     }
 
     private static boolean flag(Properties properties, String key, boolean fallback) {
@@ -197,6 +199,11 @@ public final class ServerConfig {
     /** Iterations Expert bots spend re-solving the turn and river from the turn; 0 plays the turn buckets. */
     public int blueprintTurnIterations() {
         return blueprintTurn;
+    }
+
+    /** Whether Expert bots' turn search is safe re-solving (Maxmargin), trusting nothing about the opponent's range. */
+    public boolean blueprintTurnSafe() {
+        return blueprintTurnSafe;
     }
 
     /** Whether Expert bots bend the blueprint toward each opponent's habits ({@code blueprint.adapt}). */

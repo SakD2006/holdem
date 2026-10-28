@@ -39,6 +39,7 @@ public class BlueprintStrategy extends BotStrategy {
     private final BotStrategy fallback;
     private final int resolveIterations;
     private final int turnIterations;
+    private final boolean safeTurn;
     private final Parallel parallel;
     private final ThreadLocal<River> lastRiver = new ThreadLocal<>();
     private final ThreadLocal<Turn> lastTurn = new ThreadLocal<>();
@@ -66,6 +67,19 @@ public class BlueprintStrategy extends BotStrategy {
      */
     public BlueprintStrategy(CardBuckets abstraction, BlueprintTable table, BotStrategy fallback,
             int resolveIterations, int turnIterations, Parallel parallel) {
+        this(abstraction, table, fallback, resolveIterations, turnIterations, false, parallel);
+    }
+
+    /**
+     * @param resolveIterations iterations of river re-solving, or 0 to play the river buckets
+     * @param turnIterations iterations of turn re-solving, or 0 to play the turn buckets
+     * @param safeTurn whether the turn is re-solved safely ({@link TurnSolver#solveSafe}, Maxmargin):
+     *     no opponent hand is let win more than against the blueprint, whatever its range really is
+     * @param parallel how a turn solve runs its river cards
+     */
+    public BlueprintStrategy(CardBuckets abstraction, BlueprintTable table, BotStrategy fallback,
+            int resolveIterations, int turnIterations, boolean safeTurn, Parallel parallel) {
+        this.safeTurn = safeTurn;
         this.abstraction = abstraction;
         this.table = table;
         this.fallback = fallback;
@@ -192,10 +206,18 @@ public class BlueprintStrategy extends BotStrategy {
         if (cached != null && cached.hand == replay.turnKey) {
             return cached.solution;
         }
-        TurnSolver.Solution solution =
-                TurnSolver.solve(replay.turnRoot, replay.board, replay.turnRanges, turnIterations, parallel);
+        TurnSolver.Solution solution = solveTurn(replay.turnRoot, replay.board, replay.turnRanges, 1 - replay.me,
+                parallel);
         lastTurn.set(new Turn(replay.turnKey, solution));
         return solution;
+    }
+
+    /** The turn subgame at {@code root} solved as this bot solves it, against {@code opponent}. */
+    TurnSolver.Solution solveTurn(AbstractHand root, int[] board, double[][] ranges, int opponent, Parallel on) {
+        return safeTurn
+                ? TurnSolver.solveSafe(root, board, ranges, turnIterations, on, false, opponent,
+                        TurnSolver.Safety.MAXMARGIN, abstraction, table)
+                : TurnSolver.solve(root, board, ranges, turnIterations, on);
     }
 
     private static int pick(double[] probs, Random random) {
@@ -322,7 +344,7 @@ public class BlueprintStrategy extends BotStrategy {
             if (turnRoot == null && next.street() == 2) {
                 turnRoot = next;
                 turnRanges = ranges.atTurn();
-                turnKey = mix(running ^ (long) board[3] << 12 ^ 0x7L);
+                turnKey = mix(running ^ (long) board[3] << 12 ^ (long) me << 40 ^ 0x7L);
             }
             if (riverRoot == null && next.street() == 3) {
                 riverRoot = next;

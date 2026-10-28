@@ -17,7 +17,7 @@ import java.util.List;
  *
  * <pre>
  * LbrMain --abstraction FILE --blueprint FILE [--bot blueprint|blueprint-adaptive] [--model caller]
- *         [--model-hands 2000] [--deals 2000] [--seed 1] [--resolve 200] [--resolve-turn 0]
+ *         [--model-hands 2000] [--deals 2000] [--seed 1] [--resolve 200] [--resolve-turn 0] [--safe-turn yes]
  * </pre>
  *
  * With {@code --model}, the adaptive bot first plays that opponent in the arena for
@@ -39,6 +39,7 @@ public final class LbrMain {
         long seed = 1;
         int resolve = 200;
         int turn = 0;
+        boolean safe = false;
         try {
             for (int i = 0; i + 1 < args.length; i += 2) {
                 switch (args[i]) {
@@ -51,6 +52,7 @@ public final class LbrMain {
                     case "--seed" -> seed = Long.parseLong(args[i + 1]);
                     case "--resolve" -> resolve = Integer.parseInt(args[i + 1]);
                     case "--resolve-turn" -> turn = Integer.parseInt(args[i + 1]);
+                    case "--safe-turn" -> safe = args[i + 1].equals("yes");
                     default -> throw new IllegalArgumentException("Unknown option " + args[i] + ".");
                 }
             }
@@ -63,10 +65,10 @@ public final class LbrMain {
             AbstractionData buckets = AbstractionData.read(ArenaMain.map(abstractionFile));
             BlueprintTable table = BlueprintTable.read(ArenaMain.map(blueprintFile));
             BlueprintStrategy bot = switch (kind) {
-                case "blueprint" -> new BlueprintStrategy(buckets, table, new AdaptiveStrategy(600), resolve, turn,
+                case "blueprint" -> new BlueprintStrategy(buckets, table, new AdaptiveStrategy(600), resolve, turn, safe,
                         Parallel.SEQUENTIAL);
                 case "blueprint-adaptive" -> new AdaptiveBlueprintStrategy(buckets, table, new AdaptiveStrategy(600),
-                        resolve, turn, Parallel.SEQUENTIAL);
+                        resolve, turn, safe, Parallel.SEQUENTIAL);
                 default -> throw new IllegalArgumentException("--bot is blueprint or blueprint-adaptive.");
             };
             Tendencies habits = Tendencies.TYPICAL;

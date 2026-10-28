@@ -254,6 +254,7 @@ public final class TurnSolver {
 
     /** One river card: who misses it, and the hands that do in order of strength. */
     private static final class River {
+        final int card;
         /** 1 where a hand misses this card, 0 where it holds it. */
         final float[] mask;
         /** Hands that miss the card, from weakest to strongest on the full board. */
@@ -270,6 +271,7 @@ public final class TurnSolver {
         final int[] lastB;
 
         River(int[] board, int card, int[][] cards) {
+            this.card = card;
             int n = cards.length;
             mask = new float[n];
             int[] scores = new int[n];
@@ -498,6 +500,212 @@ public final class TurnSolver {
      */
     public static Solution solve(AbstractHand root, int[] board, double[][] ranges, int iterations,
             Parallel parallel, boolean keepRivers) {
+        return solveCore(root, board, ranges, iterations, parallel, keepRivers, -1, null, null);
+    }
+
+    /** Which gadget safe re-solving uses ({@link #solveSafe}). */
+    public enum Safety {
+        /** Each opponent hand may take its allowed value instead of playing. */
+        RESOLVE,
+        /** The opponent plays the hands that gain most over their allowed values. */
+        MAXMARGIN
+    }
+
+    /**
+     * Safe turn re-solving (`turn::solve_safe` in the trainer): the subgame does not trust
+     * {@code opponent}'s range. Each of that player's hands may win at most what it could win
+     * against the blueprint ({@code buckets}, {@code table}) by playing perfectly from here, over the
+     * blueprint's whole tree. With {@link Safety#MAXMARGIN} the opponent chooses which hands to play
+     * by how much each could win over that value, per unit of the bot's weight against it, and the
+     * bot makes the largest margin as small as it can; the believed range then plays no part.
+     */
+    public static Solution solveSafe(AbstractHand root, int[] board, double[][] ranges, int iterations,
+            Parallel parallel, boolean keepRivers, int opponent, Safety safety, CardBuckets buckets,
+            BlueprintTable table) {
+        int[] four = Arrays.copyOf(board, 4);
+        return solveCore(root, board, ranges, iterations, parallel, keepRivers, opponent, safety,
+                (set, botReach) -> blueprintValues(root, four, set, 1 - opponent, botReach, buckets, table, parallel));
+    }
+
+    /** What each hand of the gadget's player may win, given the subgame's hands and the bot's weights. */
+    @FunctionalInterface
+    private interface Allowed {
+        float[] values(Hands set, float[] botReach);
+    }
+
+    /**
+     * For each hand of the bot's opponent, its best-response counterfactual value at turn state
+     * {@code state} against the bot ({@code bot}, reaching here with {@code botReach}) playing the
+     * blueprint, over the blueprint's whole tree.
+     */
+    private static float[] blueprintValues(AbstractHand state, int[] four, Hands set, int bot, float[] botReach,
+            CardBuckets buckets, BlueprintTable table, Parallel parallel) {
+        int[] board = {four[0], four[1], four[2], four[3], 0};
+        return bestAgainstBlueprint(state, set, -1, bot, botReach, buckets.rangeBuckets(2, board), board, buckets,
+                table, parallel);
+    }
+
+    private static float[] bestAgainstBlueprint(AbstractHand state, Hands set, int river, int bot, float[] botReach,
+            int[] stateBuckets, int[] board, CardBuckets buckets, BlueprintTable table, Parallel parallel) {
+        int n = set.size();
+        float bb = AbstractHand.BIG_BLIND;
+        if (none(botReach)) {
+            return new float[n];
+        }
+        boolean terminal = state.terminal();
+        if (river < 0 && (state.street() == 3 || (terminal && state.folder() < 0))) {
+            float[][] cards = new float[RIVERS][];
+            parallel.forEach(RIVERS, r -> {
+                int[] five = {board[0], board[1], board[2], board[3], set.rivers[r].card};
+                cards[r] = bestAgainstBlueprint(state, set, r, bot, set.onRiver(r, botReach),
+                        buckets.rangeBuckets(3, five), five, buckets, table, Parallel.SEQUENTIAL);
+            });
+            // Added in card order, so the sum is the same however the cards were run.
+            float[] out = new float[n];
+            for (float[] v : cards) {
+                for (int h = 0; h < n; h++) {
+                    out[h] += v[h];
+                }
+            }
+            for (int h = 0; h < n; h++) {
+                out[h] /= RIVERS_PER_PAIR;
+            }
+            return out;
+        }
+        if (terminal) {
+            float[] v;
+            if (state.folder() >= 0) {
+                float lost = state.committed(state.folder()) / bb;
+                float sign = state.folder() == bot ? lost : -lost;
+                v = set.foldValue(river, botReach);
+                for (int h = 0; h < n; h++) {
+                    v[h] *= sign;
+                }
+            } else {
+                v = set.showdown(river, botReach);
+                float stake = Math.min(state.committed(0), state.committed(1)) / bb;
+                for (int h = 0; h < n; h++) {
+                    v[h] *= stake;
+                }
+            }
+            return v;
+        }
+        int[] legal = state.legalActions();
+        if (state.toAct() == bot) {
+            Map<Integer, double[]> byBucket = new HashMap<>();
+            double[][] probs = new double[n][];
+            for (int h = 0; h < n; h++) {
+                int b = stateBuckets[set.combo[h]];
+                probs[h] = byBucket.computeIfAbsent(b, x -> table.strategyOrCall(state.key(x), legal));
+            }
+            float[] out = new float[n];
+            for (int a = 0; a < legal.length; a++) {
+                float[] reach = new float[n];
+                for (int h = 0; h < n; h++) {
+                    reach[h] = botReach[h] * (float) probs[h][a];
+                }
+                float[] v = bestAgainstBlueprint(state.apply(legal[a]), set, river, bot, reach, stateBuckets, board,
+                        buckets, table, parallel);
+                for (int h = 0; h < n; h++) {
+                    out[h] += v[h];
+                }
+            }
+            return out;
+        }
+        float[] best = new float[n];
+        Arrays.fill(best, Float.NEGATIVE_INFINITY);
+        for (int action : legal) {
+            float[] v = bestAgainstBlueprint(state.apply(action), set, river, bot, botReach, stateBuckets, board,
+                    buckets, table, parallel);
+            for (int h = 0; h < n; h++) {
+                best[h] = Math.max(best[h], v[h]);
+            }
+        }
+        return best;
+    }
+
+    /** The re-solving gadget, as in the trainer: see {@code Gadget} in `turn.rs`. */
+    private static final class Gadget {
+        final int player;
+        final Safety safety;
+        final float[] values;
+        final float[] mass;
+        final Table table;
+
+        Gadget(int player, Safety safety, float[] values, float[] mass, int n) {
+            this.player = player;
+            this.safety = safety;
+            this.values = values;
+            this.mass = mass;
+            this.table = new Table(safety == Safety.RESOLVE ? 2 : 1, n);
+        }
+
+        float[] choice(int n) {
+            if (safety == Safety.RESOLVE) {
+                return table.strategy(2, n);
+            }
+            float total = 0;
+            for (float r : table.regrets) {
+                total += Math.max(r, 0f);
+            }
+            float[] q = new float[n];
+            for (int h = 0; h < n; h++) {
+                q[h] = total > 0 ? Math.max(table.regrets[h], 0f) / total : 1f / n;
+            }
+            return q;
+        }
+
+        /** The weights the player enters the subgame with, and those its average strategy is kept with. */
+        float[][] entering(float[] range, float[] choice) {
+            int n = range.length;
+            float[] w = new float[n];
+            if (safety == Safety.RESOLVE) {
+                for (int h = 0; h < n; h++) {
+                    w[h] = range[h] * choice[h];
+                }
+                return new float[][] {w, w};
+            }
+            for (int h = 0; h < n; h++) {
+                w[h] = mass[h] > 0 ? choice[h] / mass[h] : 0;
+            }
+            return new float[][] {w, range.clone()};
+        }
+
+        void update(float[] value, float[] choice, float[] range) {
+            int n = value.length;
+            if (safety == Safety.RESOLVE) {
+                for (int h = 0; h < n; h++) {
+                    float play = choice[h];
+                    float take = choice[n + h];
+                    float mixed = play * value[h] + take * values[h];
+                    table.regrets[h] += value[h] - mixed;
+                    table.regrets[n + h] += values[h] - mixed;
+                    table.sums[h] += range[h] * play;
+                    table.sums[n + h] += range[h] * take;
+                }
+                return;
+            }
+            float[] margin = new float[n];
+            float mixed = 0;
+            for (int h = 0; h < n; h++) {
+                margin[h] = mass[h] > 0 ? (value[h] - values[h]) / mass[h] : -Float.MAX_VALUE;
+            }
+            for (int h = 0; h < n; h++) {
+                if (mass[h] > 0) {
+                    mixed += choice[h] * margin[h];
+                }
+            }
+            for (int h = 0; h < n; h++) {
+                if (mass[h] > 0) {
+                    table.regrets[h] += margin[h] - mixed;
+                    table.sums[h] += choice[h];
+                }
+            }
+        }
+    }
+
+    private static Solution solveCore(AbstractHand root, int[] board, double[][] ranges, int iterations,
+            Parallel parallel, boolean keepRivers, int gadgetPlayer, Safety safety, Allowed allowed) {
         if (root.street() != 2) {
             throw new IllegalArgumentException("Turn re-solving starts on the turn.");
         }
@@ -536,12 +744,29 @@ public final class TurnSolver {
             }
         }
         Walker walker = new Walker(tree.nodes, set, tree.deals, parallel);
+        Gadget gadget = gadgetPlayer < 0 ? null
+                : new Gadget(gadgetPlayer, safety, allowed.values(set, reach[1 - gadgetPlayer]),
+                        set.compatible(reach[1 - gadgetPlayer]), n);
         for (int t = 1; t <= iterations; t++) {
             for (int traverser = 0; traverser < 2; traverser++) {
                 float[] own = reach[traverser];
                 float[] opponent = reach[1 - traverser];
+                float[] choice = null;
+                if (gadget != null) {
+                    // The gadget's player enters the subgame with the weights the gadget chooses.
+                    choice = gadget.choice(n);
+                    float[][] entering = gadget.entering(reach[gadget.player], choice);
+                    if (gadget.player == traverser) {
+                        own = entering[1];
+                    } else {
+                        opponent = entering[0];
+                    }
+                }
                 float[][][] dealt = walker.rivers(turn, rivers, traverser, own, opponent);
-                walker.turn(turn, dealt, 0, traverser, own, opponent);
+                float[] value = walker.turn(turn, dealt, 0, traverser, own, opponent);
+                if (gadget != null && gadget.player == traverser) {
+                    gadget.update(value, choice, reach[traverser]);
+                }
             }
             double x = t;
             float positive = (float) (Math.pow(x, 1.5) / (Math.pow(x, 1.5) + 1.0));
@@ -549,6 +774,9 @@ public final class TurnSolver {
             float average = (float) (ratio * ratio);
             for (Table table : turn) {
                 table.discount(positive, average);
+            }
+            if (gadget != null) {
+                gadget.table.discount(positive, average);
             }
             parallel.forEach(RIVERS, r -> {
                 for (Table table : rivers[r]) {

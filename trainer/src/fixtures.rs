@@ -11,6 +11,8 @@
 //! probs node(a1,a2,...) combo p0-bits,p1-bits,...
 //! turnsolve b0 b1 b2 b3  iterations  exploitability-bits
 //! turnprobs node(a1,a2,...) combo p0-bits,p1-bits,...
+//! safeturn exploitability-bits          (the same turn, solved safely for player 0)
+//! safeprobs node(a1,a2,...) combo p0-bits,p1-bits,...
 //! ```
 //!
 //! Cards are 0..52 (rank × 4 + suit). Floating-point values are written as their exact bits in
@@ -183,7 +185,58 @@ pub fn fixtures(seed: u64) -> String {
             }
         }
     }
+
+    // The same turn solved safely for player 0 (Maxmargin), against a blueprint that has learned
+    // nothing and so checks and calls.
+    let safe = turn::solve_safe(
+        &game,
+        &Calling,
+        &root,
+        &four,
+        [&range, &range],
+        iterations,
+        1,
+        0,
+        turn::Safety::Maxmargin,
+    );
+    writeln!(out, "safeturn {:016x}", safe.exploitability([&range, &range], &four).to_bits()).unwrap();
+    let mut nodes = vec![(root, path.clone())];
+    for action in game.legal_actions(&root).iter() {
+        let mut p = path.clone();
+        p.push(*action);
+        nodes.push((game.apply(&root, *action), p));
+    }
+    for (state, p) in nodes {
+        if !matches!(game.turn(&state), Turn::Player(_)) || state.street() != 2 {
+            continue;
+        }
+        for combo in [0usize, 77, 300, 512, 900, 1200, 1325] {
+            if let Some(probs) = safe.probs(&game, &state, combo) {
+                writeln!(
+                    out,
+                    "safeprobs {} {} {}",
+                    list(&p),
+                    combo,
+                    list(probs.iter().map(|x| format!("{:016x}", x.to_bits())))
+                )
+                .unwrap();
+            }
+        }
+    }
     out
+}
+
+/// A blueprint that has learned nothing: it checks or calls everywhere.
+struct Calling;
+
+impl crate::solver::Policy for Calling {
+    fn probs(&self, _key: crate::game::InfoKey, actions: usize) -> Vec<f64> {
+        vec![1.0 / actions as f64; actions]
+    }
+
+    fn contains(&self, _key: crate::game::InfoKey) -> bool {
+        false
+    }
 }
 
 fn write_state(out: &mut String, game: &Holdem, state: &HoldemState, player: usize, taken: &[Action]) {

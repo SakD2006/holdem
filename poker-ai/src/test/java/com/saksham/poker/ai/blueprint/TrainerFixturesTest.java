@@ -170,6 +170,53 @@ class TrainerFixturesTest {
     }
 
     @Test
+    void a_turn_solved_safely_against_an_empty_blueprint_matches() throws IOException {
+        String[] solve = lines("turnsolve").get(0);
+        int[] board = new int[4];
+        for (int i = 0; i < 4; i++) {
+            board[i] = Integer.parseInt(solve[1 + i]);
+        }
+        int iterations = Integer.parseInt(solve[5]);
+        long used = 0;
+        for (int c : board) {
+            used |= 1L << c;
+        }
+        double[] range = new double[Cards.COMBOS];
+        for (int i = 0; i < Cards.COMBOS; i++) {
+            int[] hole = Cards.combo(i);
+            range[i] = (used & (1L << hole[0] | 1L << hole[1])) == 0 ? 1 + (i % 5) * 0.25 : 0;
+        }
+        AbstractHand root = AbstractHand.start();
+        while (root.street() < 2) {
+            root = root.apply(AbstractHand.CALL);
+        }
+        double[][] ranges = {range, range};
+        BlueprintTable empty = BlueprintTable.read(java.nio.ByteBuffer.allocate(16)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).put("HOLDEMBP".getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+                .putLong(0).flip());
+        TurnSolver.Solution solution = TurnSolver.solveSafe(root, board, ranges, iterations, Parallel.SEQUENTIAL, true, 0,
+                TurnSolver.Safety.MAXMARGIN, new CategoryBuckets(), empty);
+        double expected = Double.longBitsToDouble(Long.parseUnsignedLong(lines("safeturn").get(0)[1], 16));
+        assertThat(solution.exploitability(ranges)).isCloseTo(expected, org.assertj.core.api.Assertions.within(1e-5));
+        List<String[]> probs = lines("safeprobs");
+        assertThat(probs).hasSizeGreaterThan(10);
+        for (String[] f : probs) {
+            AbstractHand state = AbstractHand.start();
+            for (int action : ints(f[1])) {
+                state = state.apply(action);
+            }
+            double[] mine = solution.probabilities(state, Integer.parseInt(f[2]));
+            String[] bits = f[3].split(",");
+            assertThat(mine).as("after %s, hand %s", f[1], f[2]).hasSize(bits.length);
+            for (int a = 0; a < bits.length; a++) {
+                double theirs = Double.longBitsToDouble(Long.parseUnsignedLong(bits[a], 16));
+                assertThat(mine[a]).as("after %s, hand %s, action %d", f[1], f[2], a)
+                        .isCloseTo(theirs, org.assertj.core.api.Assertions.within(1e-5));
+            }
+        }
+    }
+
+    @Test
     void the_turn_solution_does_not_depend_on_how_river_cards_are_run() {
         int[] board = {44, 29, 14, 3};
         double[] range = new double[Cards.COMBOS];

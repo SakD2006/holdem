@@ -43,10 +43,10 @@ public final class BlueprintFiles {
             BlueprintTable table = BlueprintTable.read(map(strategy));
             log.info("Expert bots ready: {} information sets from {}, loaded in {} ms", table.size(), strategy,
                     (System.nanoTime() - started) / 1_000_000);
-            log.info("Expert bots adapt to opponents: {}; turn search: {} iterations", config.blueprintAdapt(),
-                    config.blueprintTurnIterations());
+            log.info("Expert bots adapt to opponents: {}; turn search: {} iterations{}", config.blueprintAdapt(),
+                    config.blueprintTurnIterations(), config.blueprintTurnSafe() ? ", safe" : "");
             return Optional.of(Strategies.expert(buckets, table, config.blueprintResolveIterations(),
-                    config.blueprintTurnIterations(), config.blueprintAdapt(), turnSearch));
+                    config.blueprintTurnIterations(), config.blueprintTurnSafe(), config.blueprintAdapt(), turnSearch));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
             log.warn("No Expert bots: could not read {} and {}: {}", abstraction.toAbsolutePath(),
                     strategy.toAbsolutePath(), e.getMessage());

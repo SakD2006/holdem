@@ -93,6 +93,18 @@ class ServerConfigTest {
     }
 
     @Test
+    void turnSearchIsOffUnlessAskedForAndSafeWhenOn() {
+        ServerConfig defaults = new ServerConfig(new Properties());
+        assertThat(defaults.blueprintTurnIterations()).isZero();
+        assertThat(defaults.blueprintTurnSafe()).isTrue();
+        Properties on = new Properties();
+        on.setProperty("blueprint.turn.iterations", "100");
+        on.setProperty("blueprint.turn.safe", "false");
+        assertThat(new ServerConfig(on).blueprintTurnIterations()).isEqualTo(100);
+        assertThat(new ServerConfig(on).blueprintTurnSafe()).isFalse();
+    }
+
+    @Test
     void expertBotsAdaptUnlessToldNotTo() {
         assertThat(new ServerConfig(new Properties()).blueprintAdapt()).isTrue();
         Properties off = new Properties();

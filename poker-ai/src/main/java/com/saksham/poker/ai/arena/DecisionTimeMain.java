@@ -21,7 +21,7 @@ import java.util.stream.IntStream;
  *
  * <pre>
  * DecisionTimeMain --abstraction FILE --blueprint FILE [--hands 200] [--resolve 200] [--turn 100]
- *                  [--threads all] [--opponent solid] [--seed 1]
+ *                  [--threads all] [--opponent solid] [--seed 1] [--safe yes]
  * </pre>
  */
 public final class DecisionTimeMain {
@@ -67,6 +67,7 @@ public final class DecisionTimeMain {
         int threads = Runtime.getRuntime().availableProcessors();
         String opponent = "solid";
         long seed = 1;
+        boolean safe = true;
         for (int i = 0; i + 1 < args.length; i += 2) {
             switch (args[i]) {
                 case "--abstraction" -> abstractionFile = args[i + 1];
@@ -77,6 +78,7 @@ public final class DecisionTimeMain {
                 case "--threads" -> threads = Integer.parseInt(args[i + 1]);
                 case "--opponent" -> opponent = args[i + 1];
                 case "--seed" -> seed = Long.parseLong(args[i + 1]);
+                case "--safe" -> safe = args[i + 1].equals("yes");
                 default -> throw new IllegalArgumentException("Unknown option " + args[i] + ".");
             }
         }
@@ -88,7 +90,7 @@ public final class DecisionTimeMain {
         ForkJoinPool pool = new ForkJoinPool(threads);
         Parallel parallel = threads <= 1 ? Parallel.SEQUENTIAL
                 : (count, job) -> pool.submit(() -> IntStream.range(0, count).parallel().forEach(job)).join();
-        Timed bot = new Timed(Strategies.expert(buckets, table, resolve, turn, false, parallel));
+        Timed bot = new Timed(Strategies.expert(buckets, table, resolve, turn, safe, false, parallel));
         Arena arena = new Arena(List.of(new Arena.Entrant("expert", bot),
                 new Arena.Entrant(opponent, ArenaMain.strategy(opponent, 600))));
         long started = System.nanoTime();

@@ -170,7 +170,7 @@ public final class LocalBestResponse {
                     replay.turnRoot = state;
                     replay.turnRanges = ranges.atTurn();
                     if (strategy.turnIterations() > 0) {
-                        replay.turnSolution = TurnSolver.solve(state, board, replay.turnRanges, strategy.turnIterations(),
+                        replay.turnSolution = strategy.solveTurn(state, board, replay.turnRanges, lbr,
                                 Parallel.SEQUENTIAL);
                     }
                 }

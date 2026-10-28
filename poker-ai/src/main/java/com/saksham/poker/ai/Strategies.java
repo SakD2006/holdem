@@ -63,9 +63,17 @@ public final class Strategies {
      */
     public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
             int turnIterations, boolean adapt, Parallel parallel) {
+        return expert(buckets, blueprint, resolveIterations, turnIterations, false, adapt, parallel);
+    }
+
+    /** As above; with {@code safeTurn}, the turn is re-solved safely (Maxmargin). */
+    public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
+            int turnIterations, boolean safeTurn, boolean adapt, Parallel parallel) {
         AdaptiveStrategy fallback = new AdaptiveStrategy(HARD_DEALS);
         return adapt
-                ? new AdaptiveBlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, parallel)
-                : new BlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, parallel);
+                ? new AdaptiveBlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, safeTurn,
+                        parallel)
+                : new BlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, safeTurn,
+                        parallel);
     }
 }
