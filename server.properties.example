@@ -44,3 +44,6 @@ bot.think.max.ms=2500
 #blueprint.strategy=/path/to/holdem/trainer/runs/bp.bin
 # Iterations of river re-solving per hand; 0 plays the trained river instead (faster, weaker).
 #blueprint.resolve.iterations=200
+# Whether Expert bots bend the blueprint toward each opponent's habits. It wins more from weak or
+# one-sided players but makes the bot easier to exploit; set false against strong players.
+#blueprint.adapt=true

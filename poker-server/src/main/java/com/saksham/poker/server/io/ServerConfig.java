@@ -42,6 +42,7 @@ public final class ServerConfig {
     private final Optional<Path> blueprintAbstraction;
     private final Optional<Path> blueprintStrategy;
     private final int blueprintResolve;
+    private final boolean blueprintAdapt;
 
     /** Builds the settings from properties, using the default for anything missing. */
     public ServerConfig(Properties properties) {
@@ -63,6 +64,19 @@ public final class ServerConfig {
         this.blueprintAbstraction = path(properties, "blueprint.abstraction");
         this.blueprintStrategy = path(properties, "blueprint.strategy");
         this.blueprintResolve = number(properties, "blueprint.resolve.iterations", 200, 0, 5_000);
+        this.blueprintAdapt = flag(properties, "blueprint.adapt", true);
+    }
+
+    private static boolean flag(Properties properties, String key, boolean fallback) {
+        String text = properties.getProperty(key);
+        if (text == null || text.isBlank()) {
+            return fallback;
+        }
+        return switch (text.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true", "yes", "on" -> true;
+            case "false", "no", "off" -> false;
+            default -> throw new IllegalArgumentException(key + " must be true or false, not " + text.trim() + ".");
+        };
     }
 
     private static Optional<Path> path(Properties properties, String key) {
@@ -176,6 +190,11 @@ public final class ServerConfig {
     /** Iterations Expert bots spend re-solving the river; 0 plays the river buckets instead. */
     public int blueprintResolveIterations() {
         return blueprintResolve;
+    }
+
+    /** Whether Expert bots bend the blueprint toward each opponent's habits ({@code blueprint.adapt}). */
+    public boolean blueprintAdapt() {
+        return blueprintAdapt;
     }
 
     /** The waits rooms use between hands, during run-outs and after a disconnect. */
