@@ -114,9 +114,9 @@ impl Table {
     }
 
     /// Discounted CFR's weights after an iteration, as in `resolve`.
-    fn discount(&mut self, positive: f32, average: f32) {
+    fn discount(&mut self, positive: f32, negative: f32, average: f32) {
         for r in self.regrets.iter_mut() {
-            *r *= if *r > 0.0 { positive } else { 0.5 };
+            *r *= if *r > 0.0 { positive } else { negative };
         }
         for x in self.sums.iter_mut() {
             *x *= average;
@@ -465,6 +465,34 @@ pub fn solve(
     iterations: usize,
     threads: usize,
 ) -> TurnSolution {
+    solve_with(game, root, board, ranges, iterations, threads, Discount::DEFAULT)
+}
+
+/// Discounted CFR's parameters (Brown and Sandholm, 2019): after iteration t, positive regrets
+/// are multiplied by t^α/(t^α + 1), negative ones by t^β/(t^β + 1), and the strategy sums by
+/// (t/(t + 1))^γ.
+#[derive(Clone, Copy, Debug)]
+pub struct Discount {
+    pub alpha: f64,
+    pub beta: f64,
+    pub gamma: f64,
+}
+
+impl Discount {
+    /// The published values, which `resolve` also uses.
+    pub const DEFAULT: Discount = Discount { alpha: 1.5, beta: 0.0, gamma: 2.0 };
+}
+
+/// As `solve`, with other discounting.
+pub fn solve_with(
+    game: &Holdem,
+    root: &HoldemState,
+    board: &[Card; 4],
+    ranges: [&[f64]; 2],
+    iterations: usize,
+    threads: usize,
+    discount: Discount,
+) -> TurnSolution {
     assert_eq!(root.street(), 2, "turn re-solving starts on the turn");
     // Hands neither player holds to any real degree change little; leaving them out makes the
     // vectors shorter.
@@ -493,11 +521,12 @@ pub fn solve(
             walker.turn(&mut turn, &dealt, 0, traverser, own, opponent);
         }
         let t = t as f64;
-        let positive = (t.powf(1.5) / (t.powf(1.5) + 1.0)) as f32;
-        let average = (t / (t + 1.0)).powi(2) as f32;
-        turn.iter_mut().for_each(|table| table.discount(positive, average));
+        let weight = |power: f64| (t.powf(power) / (t.powf(power) + 1.0)) as f32;
+        let (positive, negative) = (weight(discount.alpha), weight(discount.beta));
+        let average = (t / (t + 1.0)).powf(discount.gamma) as f32;
+        turn.iter_mut().for_each(|table| table.discount(positive, negative, average));
         walker.each_river(&rivers, |_, store| {
-            store.tables.iter_mut().for_each(|table| table.discount(positive, average));
+            store.tables.iter_mut().for_each(|table| table.discount(positive, negative, average));
         });
     }
     let rivers = rivers
@@ -918,6 +947,62 @@ mod tests {
         assert!(hands.cards[i].iter().all(|x| !hands.cards[j].contains(x)));
         let both = (0..RIVERS).filter(|&r| hands.rivers[r].mask[i] * hands.rivers[r].mask[j] == 1.0).count();
         assert_eq!(both as f32, RIVERS_PER_PAIR);
+    }
+}
+
+#[cfg(test)]
+mod discounting {
+    use super::*;
+    use crate::holdem::abstraction::CategoryBuckets;
+    use crate::holdem::eval::parse;
+    use std::sync::Arc;
+
+    /// Subgame exploitability after a few iterations, for several discounting parameters, on
+    /// two boards with uneven ranges.
+    #[test]
+    #[ignore]
+    fn print_discounting_grid() {
+        let game = Holdem::new(Arc::new(CategoryBuckets));
+        let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        for text in ["Kh 9d 5c 2s", "Ah Th 6h 3c"] {
+            let c = parse(text);
+            let board = [c[0], c[1], c[2], c[3]];
+            let mut s = game.deal([[48, 49], [50, 51]], &[c[0], c[1], c[2], c[3], 0]);
+            while s.street() < 2 {
+                s = game.apply(&s, CALL);
+            }
+            let used = board.iter().fold(0u64, |m, c| m | 1 << c);
+            let range: Vec<f64> = all_combos()
+                .into_iter()
+                .enumerate()
+                .map(|(i, h)| {
+                    if used & (1 << h[0] | 1 << h[1]) == 0 {
+                        0.2 + ((i * 37) % 11) as f64 / 10.0
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            for (alpha, beta, gamma) in [
+                (1.5, 0.0, 2.0),
+                (1.5, 0.5, 2.0),
+                (2.0, 0.0, 2.0),
+                (3.0, 0.0, 2.0),
+                (1.5, 0.0, 3.0),
+                (1.5, -1e9, 2.0),
+                (3.0, 0.0, 3.0),
+            ] {
+                let d = Discount { alpha, beta, gamma };
+                let line: Vec<String> = [25, 50, 100]
+                    .iter()
+                    .map(|&n| {
+                        let sol = solve_with(&game, &s, &board, [&range, &range], n, threads, d);
+                        format!("{n}: {:.4}", sol.exploitability([&range, &range], &board))
+                    })
+                    .collect();
+                println!("{text}  alpha {alpha} beta {beta} gamma {gamma}  {}", line.join("  "));
+            }
+        }
     }
 }
 
