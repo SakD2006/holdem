@@ -18,8 +18,9 @@ The headline we are working toward: *"A blueprint trained on one laptop, with se
 and river, is exploitable by at most X mbb/hand, beats Slumbot by Y ± Z, and holds its own against
 strong human players."*
 
-**Strength targets** (LBR after the flop, mbb/hand, lower is better). Now: 243 ±97 (river
-re-solved; flop ≈ 0, turn 190 ±56, river 7 ±64). Next: < 100 with turn search. Reference point:
+**Strength targets** (LBR after the flop, mbb/hand, lower is better). Now: 332 ±58 with river
+re-solving (pooled over four runs; flop ≈ 0, turn 190 ±56, river 7 ±64); turn search lowers it by
+444 ±192 on paired deals (69 ±151 on 20k deals). Next: confirm < 100 over 100k deals. Reference point:
 Libratus beat top professionals by 147 mbb/hand.
 
 Reviewers also need: baselines from the literature, intervals on every number with more than one
@@ -64,6 +65,9 @@ P2 = polish. Parts are in the order to do them.
   against trainer fixtures. (L)
   Done when: LBR after the flop with turn and river search is well below 243 (target < 100), with
   intervals over 100,000 deals; decision time on the laptop is measured.
+  Trainer result (20,000 paired deals, seed 1, `experiments/lbr-turn.sh`): river search only
+  513 ±154, turn and river search 69 ±151, difference −444 ±192. Below 100, but only 20k deals,
+  and 12.3 h on 12 cores: needs a faster solver before 100k deals and before the Java port.
 - [ ] **S3. Safe re-solving** (was C1). Gadget or margin re-solving (Burch, Johanson and Bowling 2014;
   Moravčík et al. 2017; Brown and Sandholm 2017) instead of trusting the blueprint's ranges. Build
   a test opponent that deviates before the turn to exploit unsafe re-solving, and show the safe
@@ -297,3 +301,4 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 | 2026-10-26 | A2 started | Java LBR (`LbrMain`) against the playing bot; tests show the batch policy equals live play. First look: adaptive with Caller notes +5,033 ±3,372 mbb/hand (120 deals) vs blueprint +170 ±1,374 (240 deals). Full run: `experiments/lbr-adaptive.sh` → `trainer/runs/lbr-adaptive.txt` |
 | 2026-10-27 | A2 done | Java LBR, 9 h run (`experiments/lbr-adaptive.txt`): blueprint 358 ±69 (100k deals; trainer LBR 243 ±97); adaptive with notes 807–3,214 (Caller worst). Paper §VII "What Adaptation Costs in Safety", Table `tab:safety`; abstract, contributions, limitations, conclusion updated |
 | 2026-10-27 | Goal changed | The bot is for strong and professional players: checklist reordered around strength (Part S); adaptation demoted to Part D (P2) |
+| 2026-10-28 | S2 trainer result | Turn search cuts LBR after the flop from 513 ±154 to 69 ±151 (paired difference −444 ±192, 20k deals, 12.3 h). Baseline check: same blueprint, river search, four runs give 243 ±97 (old code, seed 9), 325 ±98 (new, seed 9), 395 ±154 (old, seed 1), 513 ±154 (new, seed 1); no bug, sampling spread; pooled 332 ±58, agreeing with Java LBR 358 ±69. Quote the pooled value |

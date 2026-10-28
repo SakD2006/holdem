@@ -41,10 +41,11 @@ linearly weighted Monte Carlo counterfactual regret minimization at about two hu
 iterations per second on twelve cores, after validating the solvers on Kuhn and Leduc poker. We measure strength with local best response, an exploiting opponent that
 knows the strategy it faces, restricted to one betting round at a time to locate leaks. The river is the weak point: its leak grows from 276 to 736 milli-big-blinds per
 hand between two and sixty million iterations as the strategy overfits its card abstraction,
-and richer river buckets do not help. Solving the river during play, hand by hand, removes the
-leak and cuts total exploitability after the flop by seventy percent. We also show that a
+and richer river buckets do not help. Solving the river during play removes the leak and more
+than halves exploitability after the flop; solving from the turn as well lowers it by another
+444 milli-big-blinds per hand. We also show that a
 common way of seeding parallel random number generators silently correlates the samples of
-evaluation threads and understates error margins. Finally, an adaptation layer that leaves the
+evaluation threads, understating error margins. Finally, an adaptation layer that leaves the
 trained strategy only when public evidence says it pays multiplies the win rate by two to seven against flawed
 opponents, including one that switches style to punish adaptation, and stays close to the
 trained strategy against sound ones, though local best response shows that its deviations make it
@@ -91,8 +92,10 @@ the river leaks, and that the river leak \emph{grows} with training: the strateg
 card abstraction~\cite{waugh2009,johanson2013} even as it keeps beating less-trained versions
 of itself. Richer river buckets that describe a hand by its strength against clusters of
 opponent hands do not reduce the leak.
-\item River re-solving: solving the river subgame during play for every hand of both ranges
-removes the river leak (from 736 to 7~\mbb) and cuts exploitability after the flop by 70\%.
+\item Re-solving during play. Solving the river subgame for every hand of both ranges removes
+the river leak (from 736 to 7~\mbb) and cuts exploitability after the flop from 793 to
+332~\mbb. Solving from the turn, with all 48 river cards side by side and exact card removal,
+lowers it by a further $444\pm192$~\mbb{} on paired deals.
 \item A pitfall in evaluation: seeding parallel random number generators by combining a seed
 with a thread index makes streams that are shifted copies of each other. In our LBR runs this
 shrank the effective sample size and produced a spurious edge; we give the fix and a test that
@@ -242,6 +245,24 @@ that card removal is exact and the cost is linear in the number of hands. Hands 
 weight in both ranges are left out. On a river with 117 subgame nodes and full ranges, 200
 iterations take about 0.3~s on one core and leave an exploitability of 0.025 big blinds.
 
+\subsection{Turn Re-solving}
+\label{sec:turn-resolve}
+The same solver can start when the turn card is dealt, from ranges built the same way. Like
+Libratus~\cite{brown2018}, it then solves the rest of the hand without a depth limit: the turn
+betting, a chance node for the river card, and a river betting tree below it. All 48 possible
+river cards are solved side by side. Each river decision keeps one vector of $48n$ regrets for
+the $n$ hands, so a single walk of the tree updates every river card at once. Card removal stays
+exact: two hands that share no card with each other or the board meet each other on exactly 44 of
+the 48 river cards, so the chance node sums a hand's values over its river cards and divides by
+44. Inside the turn subgame the river allows only fold, call, a pot-sized bet or raise and
+all-in, which keeps the tree to 728 nodes. When the river card comes, the agent re-solves the
+river with the blueprint's full bet sizes, starting from the
+ranges the turn solution implies. Regrets and average strategies are kept in 32-bit floats, and
+hands below $10^{-3}$ of the largest weight are left out. With full ranges, 100 iterations take
+37~s on one core and leave an exploitability of 0.18 big blinds within the subgame (1.02 after 25
+iterations). Sampling one river card per iteration instead was cheaper per iteration but
+converged far worse (0.82 against 0.063 big blinds after 200 iterations), so it is not used.
+
 \begin{table}[t]
 \caption{Training Speed on an Apple M3 Pro (12 Cores), Heads-Up NLHE, 50 Buckets per Round}
 \label{tab:speed}
@@ -294,6 +315,11 @@ hides later leaks. By default it therefore plays the strategy itself before the 
 leaks we also let it deviate on \emph{one} round only and play the strategy everywhere else;
 since the strategy against itself breaks even, what LBR then wins is what that round alone
 gives away.
+
+LBR draws each deal's cards from a random stream of its own, apart from the stream used for play.
+Two runs with the same seed therefore see the same deals whatever the strategies do, and two
+strategies are compared by their difference deal by deal, which has a smaller margin than the
+difference of two independent runs.
 
 \subsection{A Pitfall in Seeding Parallel Generators}
 A first version seeded each thread's generator with \texttt{seed XOR (index $\times$ step)},
@@ -456,9 +482,9 @@ knows, but from bucketing itself: every hand in a bucket must play alike, and an
 exact cards reads the lines training draws between buckets.
 
 Re-solving removes it (Table~\ref{tab:resolve}). LBR that may deviate only on the river wins
-nothing measurable, and exploitability after the flop falls by 70\% for the longer-trained
-blueprint. With re-solving, longer training no longer hurts. The remaining exploitability is
-mostly on the turn.
+nothing measurable, and exploitability after the flop falls by more than half for the
+longer-trained blueprint, from 793 to 332~\mbb. With re-solving, longer training no longer hurts.
+The remaining exploitability is mostly on the turn.
 
 \begin{table}[t]
 \caption{LBR Winnings (\mbb) With River Buckets and With River Re-solving}
@@ -470,10 +496,49 @@ mostly on the turn.
 Iterations & Buckets & Re-solved & Buckets & Re-solved \\
 \hline
 $2\times10^6$ & $276\pm67$ & $-59\pm90$ & $479\pm75$ & $275\pm103$ \\
-$6\times10^7$ & $736\pm57$ & $7\pm64$ & $793\pm75$ & $243\pm97$ \\
+$6\times10^7$ & $736\pm57$ & $7\pm64$ & $793\pm75$ & $332\pm58^{*}$ \\
 \hline
 \multicolumn{5}{p{0.9\columnwidth}}{\footnotesize 200 histogram buckets; re-solving with 200
-iterations; 100\,000 hands per value.}
+iterations; 100\,000 hands per value. $^{*}$Pooled over four runs, 280\,000 hands
+(Section~\ref{sec:results-turn}).}
+\end{tabular}
+\end{table}
+
+\subsection{Searching From the Turn}
+\label{sec:results-turn}
+Table~\ref{tab:turn} compares river re-solving with turn and river re-solving on the same
+20\,000 deals. Turn search lowers LBR after the flop by $444\pm192$~\mbb{} deal by deal, a
+difference far outside its margin. On their own the two runs gave $513\pm154$ and
+$69\pm151$~\mbb.
+
+The baseline on these deals is high. River re-solving alone, the same strategy measured four
+times with two seeds and two ways of drawing deals, gave $243\pm97$, $325\pm98$, $395\pm154$ and
+$513\pm154$~\mbb. The values differ by about what sampling allows, and pooled they give
+$332\pm58$, the value in Table~\ref{tab:resolve}, which agrees with the Java LBR of
+Section~\ref{sec:results-safety}. The paired difference is therefore the reliable result; the
+level reached with turn search needs more deals to pin down.
+
+Turn search is expensive. The run with it took 12.3~hours on twelve cores, about 10 CPU-seconds
+per hand of LBR, against 3.5~minutes without it. In play, one turn decision would take a few
+seconds on all cores. The playing agent does not use turn search yet: the results of
+Sections~\ref{sec:results-adaptation} and~\ref{sec:results-safety} are for river re-solving only.
+
+\begin{table}[t]
+\caption{LBR Winnings (\mbb, 95\% Intervals) With River Re-solving and With Turn and River
+Re-solving, on the Same Deals}
+\label{tab:turn}
+\centering
+\begin{tabular}{lr}
+\hline
+Re-solving & LBR after the flop \\
+\hline
+River & $513\pm154$ \\
+Turn and river & $69\pm151$ \\
+Difference, deal by deal & $-444\pm192$ \\
+\hline
+\multicolumn{2}{p{0.8\columnwidth}}{\footnotesize 200 histogram buckets, $6\times10^7$
+iterations; 20\,000 deals (40\,000 hands), seed 1; turn solved with 100 iterations, river with
+200.}
 \end{tabular}
 \end{table}
 
@@ -596,7 +661,7 @@ hands in the arena; LBR then faces it with the notes it took held fixed. To make
 the agent's play with every hand it could hold is computed at once, with one table of winning
 chances per board; a test checks that this equals its play hand by hand. Against the plain
 blueprint, with river re-solving, this LBR wins $358\pm69$~\mbb{} over 100\,000 deals, against
-$243\pm97$ for the solver's LBR (Table~\ref{tab:resolve}): the two agree within their margins.
+$332\pm58$ for the solver's LBR pooled over four runs (Table~\ref{tab:resolve}): the two agree.
 
 \begin{table}[t]
 \caption{LBR Winnings (\mbb, 95\% Intervals) Against the Expert Agent, Plain and With the Notes
@@ -634,10 +699,13 @@ not; it is the cost a stronger, observant opponent could collect.
 % ============================================================================
 \section{Limitations}
 \label{sec:limits}
-\textbf{Unsafe re-solving.} The river solver trusts the opponent's range as the blueprint
-implies it. An opponent who plays differently before the river can make that range wrong; safe
+\textbf{Unsafe re-solving.} The river and turn solvers trust the opponent's range as the
+blueprint implies it. An opponent who plays differently earlier can make that range wrong; safe
 re-solving~\cite{brown2018} would bound the damage. LBR after the flop does deviate before the
 river, and the result still improved, but this is not a guarantee.
+
+\textbf{Turn search is slow and not yet in play.} Its result rests on 20\,000 deals, and the
+playing agent still re-solves only the river.
 
 \textbf{LBR is a lower bound.} It uses the strategy's own bet sizes and a check-down valuation;
 a full best response would win more.
@@ -665,12 +733,13 @@ A consumer laptop trains a heads-up NLHE blueprint at about $2\times10^5$ iterat
 Restricting local best response to one betting round turns a single exploitability number into a
 map of where a strategy is weak; for our strategies the map points at the river, whose leak grows
 as the strategy overfits its card abstraction. Richer buckets do not remove it; solving the river
-hand by hand during play does, and cuts exploitability after the flop by 70\%. Careful seeding of parallel generators matters as
+hand by hand during play does, and more than halves exploitability after the flop. Solving from
+the turn, over every river card, lowers it by a further $444\pm192$~\mbb. Careful seeding of parallel generators matters as
 much as the solver for trustworthy measurements. A bounded opponent model built from public
 information, which leaves the blueprint only when the evidence beats the blueprint's own
 behavior, multiplies win rates against flawed opponents and costs little against sound ones in
 play, but it makes the agent several times easier to exploit by an opponent who knows it. Next
-steps are re-solving from the turn, a restricted Nash response for a formal safety bound, and
+steps are a faster turn solver in the playing agent, safe re-solving, a restricted Nash response for a formal safety bound, and
 external benchmarks against Slumbot and human players.
 
 \section*{Data and Code Availability}
