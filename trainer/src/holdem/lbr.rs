@@ -243,7 +243,7 @@ fn play<P: Policy>(
             if street == 2 && options.turn_iterations > 0 {
                 let ranges: [&[f64]; 2] = [&public[0], &public[1]];
                 let four = [board[0], board[1], board[2], board[3]];
-                strategy.turn = Some(turn::solve(game, &state, &four, ranges, options.turn_iterations));
+                strategy.turn = Some(turn::solve(game, &state, &four, ranges, options.turn_iterations, 1));
             }
             if street == 3 && options.resolve_iterations > 0 {
                 let ranges: [&[f64]; 2] = [&public[0], &public[1]];
