@@ -84,9 +84,12 @@ P2 = polish. Parts are in the order to do them.
 - [ ] **S7. A deeper game for real play** (was B2, B3): stack depth as a parameter (200 bb for
   Slumbot); more preflop sizes (2, 2.5, 3, 4 bb opens; 3-bet and 4-bet sizes); train a 200 bb
   blueprint; LBR by street. Tests that the tree is legal at both depths. (M + L compute)
-- [ ] **S8. Decision time.** Every search must finish within a fixed budget on the laptop (for
+- [x] **S8. Decision time.** Every search must finish within a fixed budget on the laptop (for
   example 5 s per decision, as a person would take). Measure median and 99th percentile per street
   in the Java bot; this also fills the compute table (F4). (S)
+  Done 2026-10-29 (`DecisionTimeMain`): safe turn search 5.4 s median, 5.9 s at the 99th
+  percentile; river 0.35 s / 0.45 s; earlier rounds under 10 ms; 2 GB heap. Slightly over 5 s on the
+  turn; 60 hands only (9 turn decisions), so repeat with more hands.
 
 ## Part B. Slumbot: the outside benchmark (P0; after S2–S4 and S7)
 
@@ -249,10 +252,13 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   - learning curves (D5);
   - one picture of a decision: believed vs observed valuation for each action in a real spot.
   (M)
-- [ ] **G5. Pseudocode** in algorithm boxes for parallel linear MCCFR, river re-solving and one
+- [x] **G5. Pseudocode** in algorithm boxes for parallel linear MCCFR, river re-solving and one
   adaptive decision. (S)
+  Done 2026-10-29: Algorithms 1 (parallel linear MCCFR), 2 (vector turn re-solving, two-pass walk,
+  gadget) and 3 (LBR decision). The adaptive decision is given by its equations instead.
 - [ ] **G6. A notation table**; define every abbreviation at first use, in the abstract and again
   in the body (IEEE Access rule). (S)
+  Table `tab:notation` and 16 numbered equations added 2026-10-29; the abbreviation pass is left.
 - [ ] **G7. A threats-to-validity section**: abstraction choice, synthetic opponents, API
   match length, human sample, heads-up only, 100 vs 200 bb. (S)
 - [ ] **G8. An ethics and broader-impact paragraph**: bots on real-money sites break their rules;
@@ -305,3 +311,5 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 | 2026-10-28 | S2 turn solver faster | Per river card storage, one pass of threads per walk, prefix-sum showdowns: one solve 37.2 → 26.2 s on one core, 4.3 s on 12 (same exploitability, same result on any thread count); in LBR 19.5 → 10.2 CPU-s per deal, 116 of 120 deals identical to the long run. 100k deals ≈ 28 h |
 | 2026-10-29 | S2 in the playing bot; S8 measured | Java `TurnSolver` (port, checked by trainer fixtures), used by the Expert bot on the turn (`blueprint.turn.iterations`); decision time with 100 turn iterations on 12 cores: turn 5.6 s median (6.6 s at the 99th percentile), river 0.35 s, peak heap about 2 GB. Discounting grid (α, β, γ) at 25/50/100 iterations on two boards: no setting halves the iterations needed; the published (1.5, 0, 2) stays |
 | 2026-10-29 | S3 safe re-solving | Resolve and Maxmargin gadgets in the trainer and the bot (`blueprint.turn.safe`, on by default), allowed values = best response to the blueprint over its whole tree. Wrong-belief test (opponent's kings and aces believed nearly absent; 200 iterations): the hands left out win up to 2.25 bb per unit more than at equilibrium with unsafe re-solving, 0.25 with Resolve, 0.11 with Maxmargin; over the real range 0.129, 0.046 and 0.035 bb. Safe turn decision 5.4 s median. LBR with `--safe-turn yes` still to run (with the 100k run) |
+| 2026-10-29 | S4 code; paper math | Off-tree bets on searched streets solved at their real size (`AbstractHand.withExtra`, two-pass replay); size-attacker arena run started. Paper: notation table, 15 equations, Algorithms 1-3, sections Safe Re-solving and Bet Sizes Off the Tree, results Table `tab:safe`, compute table cells filled; 4 references added (Burch 2014, Moravčík 2016, Brown and Sandholm 2017, Ganzfried and Sandholm 2013) |
+| 2026-10-29 | S4 arena result | Expert (river search) vs size attacker, 50k hands, seed 7 (`experiments/arena-sizer.txt`): exact sizes −6.0 ±12.3 bb/100, rounded +8.2 ±12.1. No measurable gain; difference within margin. Next: paired or longer run, and a stronger attacker (one that picks the sizes rounding misprices) |

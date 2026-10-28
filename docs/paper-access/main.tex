@@ -6,6 +6,7 @@
 \documentclass{ieeeaccess}
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
 \usepackage{algorithmic}
 \usepackage{graphicx}
 \usepackage{textcomp}
@@ -95,7 +96,10 @@ opponent hands do not reduce the leak.
 \item Re-solving during play. Solving the river subgame for every hand of both ranges removes
 the river leak (from 736 to 7~\mbb) and cuts exploitability after the flop from 793 to
 332~\mbb. Solving from the turn, with all 48 river cards side by side and exact card removal,
-lowers it by a further $444\pm192$~\mbb{} on paired deals.
+lowers it by a further $444\pm192$~\mbb{} on paired deals. With a Maxmargin
+gadget, a turn solution built on a wrong belief about the opponent's range lets the hands it
+left out win at most 0.11 big blinds more than at equilibrium, against 2.25 without it, and the
+playing agent searches the turn this way in about five seconds a decision.
 \item A pitfall in evaluation: seeding parallel random number generators by combining a seed
 with a thread index makes streams that are shifted copies of each other. In our LBR runs this
 shrank the effective sample size and produced a spurious edge; we give the fix and a test that
@@ -128,7 +132,12 @@ Carlo variants sample chance outcomes and opponent actions so that an iteration 
 part of a full tree walk~\cite{lanctot2009}; Pluribus trained its blueprint with a linearly
 weighted, externally sampled variant~\cite{brown2019}. DeepStack~\cite{moravcik2017}, Libratus
 and Pluribus add search during play, and ReBeL combines search with reinforcement
-learning~\cite{brown2020}.
+learning~\cite{brown2020}. Re-solving a subgame from the ranges a blueprint implies can be
+exploited by an opponent who left those ranges earlier; safe subgame solving prevents this with a
+gadget that lets the opponent's hands take what they could win against the blueprint instead
+(Resolve~\cite{burch2014}) or plays against the hands that gain most over it
+(Maxmargin~\cite{moravcik2016,brown2017safe}). Bets the abstraction lacks are mapped onto its
+sizes~\cite{ganzfried2013} or, where the agent searches, solved for exactly~\cite{brown2018}.
 
 \subsection{Abstraction and its Pathologies}
 NLHE is far too large to solve directly, so similar hands are grouped into buckets and only a
@@ -166,6 +175,46 @@ its own hole cards, every public action with its amount, the community cards, an
 any hand turned over at showdown. In the game server this filtering happens in one routing
 class; the evaluation harness contains a copy of that router, and a test checks that the two
 produce identical messages over 300 random hands.
+
+\textbf{Notation.} Table~\ref{tab:notation} lists the symbols used below. A strategy profile
+$\sigma=(\sigma_1,\sigma_2)$ gives each player $i$ a distribution $\sigma_i(I)$ over the actions at
+each of its information sets $I$. The probability of reaching history $h$ is $\pi^\sigma(h)$, the
+product of both players' and chance's contributions; $\pi^\sigma_{-i}(h)$ leaves out player $i$'s.
+With $u_i(z)$ player $i$'s payoff at terminal history $z$, the counterfactual value of $I$ is
+\begin{equation}
+v_i^\sigma(I)=\sum_{h\in I}\pi^\sigma_{-i}(h)\sum_{z\sqsupseteq h}\pi^\sigma(h,z)\,u_i(z),
+\label{eq:cfv}
+\end{equation}
+and $v_i^\sigma(I,a)$ is the same after action $a$ at $I$. The exploitability of $\sigma$,
+\begin{equation}
+\varepsilon(\sigma)=\tfrac12\Big[\max_{\sigma_1'}u_1(\sigma_1',\sigma_2)+\max_{\sigma_2'}u_2(\sigma_1,\sigma_2')\Big],
+\label{eq:exploit}
+\end{equation}
+is zero exactly at a Nash equilibrium of this two-player zero-sum game, and is what a best
+responder wins on average over the two seats.
+
+\begin{table}[t]
+\caption{Notation}
+\label{tab:notation}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{ll}
+\hline
+$I$, $a$ & information set, action \\
+$\sigma_i$, $\bar\sigma_i$ & current and average strategy of player $i$ \\
+$\pi^\sigma(h)$, $\pi^\sigma_{-i}(h)$ & reach of $h$; without player $i$'s part \\
+$v_i^\sigma(I)$, $v_i^\sigma(I,a)$ & counterfactual value (\ref{eq:cfv}) \\
+$R^t(I,a)$ & cumulative regret after iteration $t$ \\
+$\varepsilon(\sigma)$ & exploitability (\ref{eq:exploit}) \\
+$c=\{c^1,c^2\}$ & a pair of hole cards (one of 1\,326) \\
+$r_p(c)$ & public range: weight of $c$ for player $p$ \\
+$W$, $W_x$ & opponent weight; on hands holding card $x$ \\
+$a(c)$ & value safe re-solving allows hand $c$ (\ref{eq:allowed}) \\
+$m(c)$, $M(c)$ & margin of $c$; the agent's weight against $c$ \\
+$P$, $c$, $d$ (LBR) & pot, amount to call, amount bet \\
+\hline
+\end{tabular}
+\end{table}
 
 \textbf{Goal.} Train a strategy that is hard to exploit, find where it is weak, and adapt it to
 opponents whose strategy is unknown and may change, without losing to opponents who change
@@ -218,10 +267,50 @@ Building the abstraction takes about four minutes on twelve cores; the tables oc
 Each iteration samples one deal, then walks the tree once per player with external
 sampling~\cite{lanctot2009}: the updated player tries every action, the opponent samples one
 from its current strategy, and regret matching gives the current strategy at every information
-set. All threads share one open-addressing hash table of information sets and update it without
-locks; occasional lost updates add little to the sampling noise~\cite{recht2011}. Linear
-weighting is applied as in Pluribus: training runs in epochs of $10^5$ iterations and after
-epoch $e$ every regret and strategy sum is multiplied by $e/(e+1)$.
+set. After iteration $t$ each information set holds the cumulative regret
+\begin{equation}
+R^t(I,a)=\sum_{s\le t}w_s\big(v_i^{\sigma^s}(I,a)-v_i^{\sigma^s}(I)\big),
+\label{eq:regret}
+\end{equation}
+estimated from the sampled walk, and the next strategy follows by regret matching,
+\begin{equation}
+\sigma^{t+1}(I,a)=\frac{R^t_+(I,a)}{\sum_b R^t_+(I,b)},\qquad x_+=\max(x,0),
+\label{eq:rm}
+\end{equation}
+uniform when no regret is positive; the average strategy $\bar\sigma$, weighted by $w_s$ and the
+player's own reach, converges to an equilibrium~\cite{zinkevich2007,lanctot2009}. All threads
+share one open-addressing hash table of information sets and update it without locks; occasional
+lost updates add little to the sampling noise~\cite{recht2011}. Linear weighting
+($w_s\propto s$) is applied as in Pluribus: training runs in epochs of $10^5$ iterations and after
+epoch $e$ every regret and strategy sum is multiplied by $e/(e+1)$. Algorithm~\ref{alg:mccfr}
+gives the loop each thread runs.
+
+\begin{algorithm}[t]
+\caption{Parallel linear MCCFR (one thread)}
+\label{alg:mccfr}
+\begin{algorithmic}[1]
+\REQUIRE shared table $T$ of regrets $R$ and strategy sums $S$; thread's random stream
+\FOR{$t=1,2,\dots$}
+\STATE deal hole cards and board; compute both players' buckets once
+\FOR{player $i\in\{1,2\}$}
+\STATE \textsc{Walk}$(\emptyset,i)$
+\ENDFOR
+\IF{an epoch of $10^5$ iterations (all threads) has ended}
+\STATE scale every $R$ and $S$ in $T$ by $e/(e+1)$
+\ENDIF
+\ENDFOR
+\STATE \textbf{function} \textsc{Walk}$(h,i)$
+\IF{$h$ is terminal} \STATE \textbf{return} $u_i(h)$ \ENDIF
+\STATE $I\leftarrow$ key of $h$ for the player to act; $\sigma\leftarrow$ regret matching on $R[I]$ (\ref{eq:rm})
+\IF{player $i$ acts}
+\STATE $v_a\leftarrow$ \textsc{Walk}$(ha,i)$ for every action $a$; $\bar v\leftarrow\sum_a\sigma(a)v_a$
+\STATE $R[I,a]\mathrel{+}=v_a-\bar v$ for every $a$, without a lock
+\STATE \textbf{return} $\bar v$
+\ELSE
+\STATE $S[I,\cdot]\mathrel{+}=\sigma$; sample $a\sim\sigma$; \textbf{return} \textsc{Walk}$(ha,i)$
+\ENDIF
+\end{algorithmic}
+\end{algorithm}
 
 Regrets and strategy sums are stored as 64-bit floats. With 32-bit floats the sums at the busiest
 preflop nodes reached tens of millions after a few million iterations, where an update of about
@@ -232,16 +321,30 @@ When the river card is dealt, the agent stops playing its river buckets and solv
 the hand. The subgame starts at the river with the actual pot and uses the blueprint's bet
 sizes. Each player's range is the product, over that player's earlier actions, of the
 probability that the blueprint takes the action with each pair of hole cards; the ranges use no
-private cards. The opponent's probabilities are floored at 0.01 per action, so that a range
-never collapses after an action the blueprint rarely takes. This is unsafe
-re-solving~\cite{brown2018}: it trusts the opponent's range.
+private cards. After player $p$ takes action $a$, every hand's weight is updated as
+\begin{equation}
+r_p(c)\leftarrow r_p(c)\cdot\max\big(\sigma_p(I_c,a),\,\phi_p\big),
+\label{eq:range}
+\end{equation}
+where $I_c$ is the information set $p$ would be in holding $c$, $\phi_p=0.01$ for the opponent
+and $0$ for the agent itself: the floor keeps a range from collapsing after an action the
+blueprint rarely takes. This is unsafe re-solving~\cite{brown2018}: it trusts the opponent's
+range.
 
 The subgame is solved by discounted CFR~\cite{brown2019dcfr} ($\alpha=1.5$, $\beta=0$,
-$\gamma=2$) in vector form: every decision keeps regrets for each of the up to 1\,081 hands
-that miss the board, and both players are updated in turn. A fold is valued for all hands at
-once from the total opponent weight minus the weight on hands that share a card. A showdown is
-valued by sweeping the hands in order of strength while keeping running totals per card, so
-that card removal is exact and the cost is linear in the number of hands. Hands with negligible
+$\gamma=2$) in vector form: after iteration $t$, positive regrets are multiplied by
+$t^\alpha/(t^\alpha+1)$, negative ones by $t^\beta/(t^\beta+1)$ and the strategy sums by
+$(t/(t+1))^\gamma$. Every decision keeps regrets for each of the up to 1\,081 hands that miss the
+board, and both players are updated in turn. A fold that loses $L$ big blinds is worth, to the
+other player with hand $c$,
+\begin{equation}
+v^{\mathrm{fold}}(c)=L\big(W-W_{c^1}-W_{c^2}+w(c)\big),
+\label{eq:fold}
+\end{equation}
+where $w$ is the opponent's weight on each hand, $W=\sum_{c'}w(c')$ and $W_x$ the weight on hands
+that hold card $x$: inclusion and exclusion leave exactly the hands that share no card with $c$.
+A showdown is valued by sweeping the hands in order of strength while keeping running totals per
+card, so that card removal is exact and the cost is linear in the number of hands. Hands with negligible
 weight in both ranges are left out. On a river with 117 subgame nodes and full ranges, 200
 iterations take about 0.3~s on one core and leave an exploitability of 0.025 big blinds.
 
@@ -253,15 +356,113 @@ betting, a chance node for the river card, and a river betting tree below it. Al
 river cards are solved side by side. Each river decision keeps one vector of $48n$ regrets for
 the $n$ hands, so a single walk of the tree updates every river card at once. Card removal stays
 exact: two hands that share no card with each other or the board meet each other on exactly 44 of
-the 48 river cards, so the chance node sums a hand's values over its river cards and divides by
-44. Inside the turn subgame the river allows only fold, call, a pot-sized bet or raise and
+the 48 river cards, so the chance node values hand $c$ as
+\begin{equation}
+v^{\mathrm{turn}}(c)=\frac1{44}\sum_{x\notin c}v_x(c),
+\label{eq:chance}
+\end{equation}
+where $v_x(c)$ is its value below river card $x$, in which the opponent's weight on hands holding
+$x$ is zero. Inside the turn subgame the river allows only fold, call, a pot-sized bet or raise and
 all-in, which keeps the tree to 728 nodes. When the river card comes, the agent re-solves the
 river with the blueprint's full bet sizes, starting from the
 ranges the turn solution implies. Regrets and average strategies are kept in 32-bit floats, and
-hands below $10^{-3}$ of the largest weight are left out. With full ranges, 100 iterations take
-37~s on one core and leave an exploitability of 0.18 big blinds within the subgame (1.02 after 25
-iterations). Sampling one river card per iteration instead was cheaper per iteration but
-converged far worse (0.82 against 0.063 big blinds after 200 iterations), so it is not used.
+hands below $10^{-3}$ of the largest weight are left out.
+
+\textbf{Showdowns from prefix sums.} With 217 showdowns, each evaluated for 48 river cards and
+both players in every iteration, the running-total sweep of the river solver was half the cost: each
+step waits for the previous one to update its per-card totals. On river card $x$ the hands are
+sorted by strength once; with $B(k)$ the opponent weight of the first $k$ hands in that order and
+$B_y(k)$ the same for the hands holding card $y$, a hand $c$ whose run of equally strong hands
+occupies positions $[s,e)$ is worth, per big blind at stake,
+\begin{multline}
+v^{\mathrm{sd}}(c)=\big(B(s)-B_{c^1}(s)-B_{c^2}(s)\big)\\
+-\big(W-B(e)-(W_{c^1}-B_{c^1}(e))-(W_{c^2}-B_{c^2}(e))\big),
+\label{eq:showdown}
+\end{multline}
+the compatible weight below its run less that above it. No other hand holds both $c^1$ and $c^2$,
+so inclusion and exclusion stop there. The 52 per-card prefix sums are independent of each other
+and are computed side by side, and the positions $s$, $e$ and the slots of $B_y$ are found in
+advance.
+
+\textbf{A parallel walk.} Each river card keeps its own regrets and strategy sums for the river
+part of the tree. The turn strategy does not change during a walk, so the weights that reach each
+deal of the river are known before any river is walked. A walk therefore runs in two passes
+(Algorithm~\ref{alg:turn}): first every river card, on as many threads as there are, follows the
+turn strategy from the root to each deal and walks its own river; then one pass over the turn adds
+up what the cards returned, in card order, so that the solution is the same on any number of
+threads. Together these changes cut one solve with full ranges from 37.2~s to 26.2~s on one core,
+and to 4.3~s on twelve. A grid over the discounting parameters ($\alpha\in\{1.5,2,3\}$,
+$\beta\in\{-\infty,0,0.5\}$, $\gamma\in\{2,3\}$) on two boards found no setting that needed half
+the iterations, so the published values stay. Sampling one river card per iteration instead of
+walking all 48 was cheaper per iteration but converged far worse (0.82 against 0.063 big blinds
+after 200 iterations), so it is not used.
+
+\begin{algorithm}[t]
+\caption{One iteration of vector turn re-solving}
+\label{alg:turn}
+\begin{algorithmic}[1]
+\REQUIRE ranges $r_1,r_2$; turn tables; one set of river tables per river card; gadget $G$ (safe only)
+\FOR{traverser $i\in\{1,2\}$}
+\STATE own and opponent weights $\leftarrow r_i,r_{-i}$, changed by $G$'s strategy if safe (Sec.~\ref{sec:safe})
+\STATE $\sigma^{\mathrm{turn}}\leftarrow$ regret matching at every turn decision
+\FORALL{river cards $x$ \textbf{in parallel}}
+\STATE follow $\sigma^{\mathrm{turn}}$ from the root to each deal $d$, masking hands that hold $x$
+\STATE $V[x,d]\leftarrow$ CFR walk of river $x$ below $d$ (folds (\ref{eq:fold}), showdowns (\ref{eq:showdown}))
+\ENDFOR
+\STATE walk the turn; at each deal $d$ return $\frac1{44}\sum_x V[x,d]$ (\ref{eq:chance}), in card order
+\STATE update turn regrets and sums; update $G$ from the root values if $i$ is its player
+\ENDFOR
+\STATE apply the discounted-CFR weights to every table
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Safe Re-solving}
+\label{sec:safe}
+Unsafe re-solving trusts that the opponent's range at the subgame root is the one the blueprint
+implies. An opponent who played differently earlier holds other hands, and a re-solved strategy
+tuned against the believed range can give the hands it thought absent far more than the blueprint
+would. Safe re-solving~\cite{burch2014,moravcik2016,brown2017safe} bounds that. For each
+opponent hand $c$ we compute the value it could win at the root against the agent playing the
+blueprint $\sigma^{B}$, by playing perfectly from there:
+\begin{equation}
+a(c)=\max_{\sigma_o'}v_o^{(\sigma_o',\sigma^{B})}(c),
+\label{eq:allowed}
+\end{equation}
+by one best-response pass over the blueprint's whole tree below the root, every bet size and
+every river card included. The subgame is then solved with a gadget in front of it.
+
+\textbf{Resolve}~\cite{burch2014}. Each opponent hand may take $a(c)$ instead of playing: it
+enters with probability $\sigma_F(c)$, set by regret matching between the subgame's value
+$v_F(c)$ and $a(c)$, and the agent faces the weights $r_o(c)\,\sigma_F(c)$.
+
+\textbf{Maxmargin}~\cite{moravcik2016,brown2017safe}. The opponent chooses which hands to play by
+their margin per unit of the agent's weight against them,
+\begin{equation}
+m(c)=\frac{v_F(c)-a(c)}{M(c)},\qquad M(c)=\sum_{c'\cap c=\emptyset}r_b(c'),
+\label{eq:margin}
+\end{equation}
+with a distribution $q$ over its hands set by regret matching on $m$; the agent faces the weights
+$q(c)/M(c)$ and so learns to make the largest margin as small as it can. The believed range
+$r_o$ then plays no part in the agent's strategy. In both gadgets the opponent's own subgame
+strategy is averaged with weights $r_o$. Maxmargin is the default
+(Section~\ref{sec:results-safe-turn}).
+
+\subsection{Bet Sizes Off the Tree}
+\label{sec:offtree}
+A person can bet any amount. The agent maps a real bet $x$, as a share of the pot, onto its
+neighbouring sizes $A<x<B$ with the pseudo-harmonic mapping~\cite{ganzfried2013}: to $A$ with
+probability
+\begin{equation}
+p_A(x)=\frac{(B-x)(1+A)}{(B-A)(1+x)},
+\label{eq:translate}
+\end{equation}
+and to $B$ otherwise. Rounding a bet changes the pot odds the agent reasons with, which a player
+can exploit~\cite{ganzfried2013}. On a round the agent searches (the turn and the river), it
+therefore re-solves for the real size instead, as Libratus did~\cite{brown2018}: when the opponent's
+bet lies more than 5\% of the pot from the size it maps to, the subgame is solved again with that
+exact bet added at that point of the tree. The agent first replays the hand cheaply to find such
+bets, then rebuilds it with them, so that the subgame's root, its ranges and the cache key of its
+solution all include them.
 
 \begin{table}[t]
 \caption{Training Speed on an Apple M3 Pro (12 Cores), Heads-Up NLHE, 50 Buckets per Round}
@@ -318,8 +519,29 @@ gives away.
 
 LBR draws each deal's cards from a random stream of its own, apart from the stream used for play.
 Two runs with the same seed therefore see the same deals whatever the strategies do, and two
-strategies are compared by their difference deal by deal, which has a smaller margin than the
-difference of two independent runs.
+strategies with per-deal results $x_k$ and $y_k$, $k=1..N$, are compared by
+\begin{equation}
+\bar d=\frac1N\sum_{k=1}^N(x_k-y_k)\pm1.96\,\frac{s_d}{\sqrt N},
+\label{eq:paired}
+\end{equation}
+with $s_d$ the standard deviation of the differences, which is smaller than the margin of the
+difference of two independent runs when the results are correlated. Algorithm~\ref{alg:lbr} gives
+LBR's choice at each of its decisions.
+
+\begin{algorithm}[t]
+\caption{A decision of local best response}
+\label{alg:lbr}
+\begin{algorithmic}[1]
+\REQUIRE LBR's cards; weights $\rho(h)$ on the strategy's hands $h$; pot $P$; amount to call $c$
+\STATE $W\leftarrow$ winning chance against $\rho$ (exact on the turn and river)
+\STATE $\mathit{best}\leftarrow\max(0,\;W(P+c)-c)$ \COMMENT{fold, or check/call}
+\FORALL{bet sizes $d$ of the strategy}
+\STATE $F\leftarrow\sum_h\rho(h)\,\sigma(\mathrm{fold}\mid h,d)/\sum_h\rho(h)$; $W'\leftarrow$ chance against the hands that do not fold
+\STATE $\mathit{best}\leftarrow\max\big(\mathit{best},\;FP+(1-F)(W'(P+2d-c)-d)\big)$ (\ref{eq:lbr})
+\ENDFOR
+\STATE play the best action; after each action $a$ of the strategy, $\rho(h)\leftarrow\rho(h)\,\sigma(a\mid h)$
+\end{algorithmic}
+\end{algorithm}
 
 \subsection{A Pitfall in Seeding Parallel Generators}
 A first version seeded each thread's generator with \texttt{seed XOR (index $\times$ step)},
@@ -519,9 +741,62 @@ Section~\ref{sec:results-safety}. The paired difference is therefore the reliabl
 level reached with turn search needs more deals to pin down.
 
 Turn search is expensive. The run with it took 12.3~hours on twelve cores, about 10 CPU-seconds
-per hand of LBR, against 3.5~minutes without it. In play, one turn decision would take a few
-seconds on all cores. The playing agent does not use turn search yet: the results of
-Sections~\ref{sec:results-adaptation} and~\ref{sec:results-safety} are for river re-solving only.
+per hand of LBR, against 3.5~minutes without it; with the faster solver of
+Section~\ref{sec:turn-resolve} a deal costs 10.2 CPU-seconds instead of 19.5, and 116 of 120
+deals re-run with it gave exactly the same result (the other four differ through rounding that
+changed a sampled action). The playing agent, written in Java, now has the same solver; trainer
+fixtures check that its solutions agree with the trainer's to $10^{-5}$. With 100 turn iterations
+on twelve cores, a turn decision takes 5.4~s at the median (Table~\ref{tab:compute}). The results
+of Sections~\ref{sec:results-adaptation} and~\ref{sec:results-safety} are for river re-solving
+only.
+
+\subsection{Safe Re-solving}
+\label{sec:results-safe-turn}
+To see what trusting a wrong range costs, we solved one turn subgame (board K\heartsuit\,9\diamondsuit\,5\clubsuit\,2\spadesuit, after a limp
+and checks) with the opponent believed to hold almost no king or ace (weight 0.02 against 1),
+while in fact holding every hand. As the reference we solved the subgame with the true range for
+200 iterations and took each opponent hand's best-response value against that solution; for this
+test these values replace $a(c)$. Table~\ref{tab:safe} gives how much more than that each solution
+lets the opponent win.
+
+\begin{table}[t]
+\caption{What Opponent Hands Win Beyond an Equilibrium When the Agent's Belief About Their Range
+Is Wrong (Big Blinds)}
+\label{tab:safe}
+\centering
+\begin{tabular}{lrr}
+\hline
+Re-solving & Worst hand & Over the true range \\
+\hline
+Unsafe & 2.25 & 0.129 \\
+Resolve & 0.25 & 0.046 \\
+Maxmargin & 0.11 & 0.035 \\
+\hline
+\multicolumn{3}{p{0.9\columnwidth}}{\footnotesize 200 iterations each. ``Worst hand'': the largest
+excess of a hand's best-response value, per unit of the agent's weight against it; ``over the
+true range'': the excess averaged over the range the opponent really holds.}
+\end{tabular}
+\end{table}
+
+Unsafe re-solving exploits the believed absence of strong hands and lets those hands win up to
+2.25 big blinds more than at equilibrium. Both gadgets remove most of that, and Maxmargin, which
+ignores the believed range, most of all: twenty times less for the worst hand and a quarter
+over the true range. The best-response pass of~(\ref{eq:allowed}) adds little: in the Java agent, run
+on the same threads as the solve, a safe turn decision takes 5.4~s, as long as an unsafe one.
+Safe re-solving is therefore the default. \pending{LBR after the flop with safe turn search, on
+the 20\,000 deals of Table~\ref{tab:turn}.}
+
+\subsection{Bet Sizes Off the Tree}
+\label{sec:results-offtree}
+We played the Expert agent, with river re-solving, against an attacker that plays the blueprint
+but bets 0.7 or 1.4 times the share of the pot the blueprint chose, so that its sizes fall
+between, below and above the agent's. Over 50\,000 hands with the same seed, the agent won
+$-6.0\pm12.3$~\bbh{} when it solved off-tree river bets at their real size and $+8.2\pm12.1$~\bbh{}
+when it rounded them~(\ref{eq:translate}). Both are within error of zero and the difference is
+within its margin: against this attacker, rounding costs nothing measurable, and the exact sizes
+show no gain. The attack may simply be weak, since the attacker's resized bets also break its own
+blueprint's balance; a paired comparison over more hands, and an attacker that searches for the
+sizes the rounding misprices, are left for future work.
 
 \begin{table}[t]
 \caption{LBR Winnings (\mbb, 95\% Intervals) With River Re-solving and With Turn and River
@@ -571,13 +846,15 @@ Training time & 12 min & 8 days \\
 Training compute & 2.4 core-hours & 12\,400 core-hours \\
 Training memory & 1.1\,GB table & $<512$\,GB \\
 Strategy files & 99\,MB $+$ 137\,MB & \pending{size} \\
-Play hardware & 1 core & 2 CPUs (28 cores) \\
-Play memory & \pending{measure} & $<128$\,GB \\
-Time per decision & \pending{median, 99th pct.} & \pending{published value} \\
+Play hardware & 1 laptop, 12 cores & 2 CPUs (28 cores) \\
+Play memory & 2\,GB heap $+$ 236\,MB files & $<128$\,GB \\
+Turn decision & 5.4\,s (99th pct.\ 5.9\,s) & \pending{published value} \\
+River decision & 0.35\,s (99th pct.\ 0.45\,s) & \\
 \hline
 \multicolumn{3}{p{0.9\columnwidth}}{\footnotesize Ours: Apple M3 Pro, abstraction plus
-$6\times10^7$ iterations. Pluribus figures as published; its blueprint was refined by search
-during play.}
+$6\times10^7$ iterations; in play, safe turn search with 100 iterations and river search with
+200, decision times over 60 hands against the Solid bot (earlier rounds under 10\,ms). Pluribus
+figures as published; its blueprint was refined by search during play.}
 \end{tabular}
 \end{table}
 
@@ -699,13 +976,17 @@ not; it is the cost a stronger, observant opponent could collect.
 % ============================================================================
 \section{Limitations}
 \label{sec:limits}
-\textbf{Unsafe re-solving.} The river and turn solvers trust the opponent's range as the
-blueprint implies it. An opponent who plays differently earlier can make that range wrong; safe
-re-solving~\cite{brown2018} would bound the damage. LBR after the flop does deviate before the
-river, and the result still improved, but this is not a guarantee.
+\textbf{Safety only on the turn.} The turn is re-solved safely, the river not: the river solver
+trusts the ranges the turn solution implies. The allowed values $a(c)$ come from a best response
+over the blueprint's tree, while the subgame's river keeps only four actions, so the guarantee is
+approximate; and the LBR measurements of Table~\ref{tab:turn} are for unsafe turn search.
 
-\textbf{Turn search is slow and not yet in play.} Its result rests on 20\,000 deals, and the
-playing agent still re-solves only the river.
+\textbf{Turn search rests on 20\,000 deals.} The paired difference is clear, but the level it
+reaches needs more deals, which take about 28 hours.
+
+\textbf{Off-tree sizes.} Before the turn, real bets are still rounded to the tree
+(\ref{eq:translate}); on the river, solving for the real size showed no measurable gain against
+our attacker (Section~\ref{sec:results-offtree}).
 
 \textbf{LBR is a lower bound.} It uses the strategy's own bet sizes and a check-down valuation;
 a full best response would win more.
@@ -734,13 +1015,16 @@ Restricting local best response to one betting round turns a single exploitabili
 map of where a strategy is weak; for our strategies the map points at the river, whose leak grows
 as the strategy overfits its card abstraction. Richer buckets do not remove it; solving the river
 hand by hand during play does, and more than halves exploitability after the flop. Solving from
-the turn, over every river card, lowers it by a further $444\pm192$~\mbb. Careful seeding of parallel generators matters as
+the turn, over every river card, lowers it by a further $444\pm192$~\mbb, and with a Maxmargin
+gadget the turn solution keeps the hands a wrong belief leaves out close to their equilibrium
+values; the playing agent does both in about five seconds a decision. Careful seeding of parallel generators matters as
 much as the solver for trustworthy measurements. A bounded opponent model built from public
 information, which leaves the blueprint only when the evidence beats the blueprint's own
 behavior, multiplies win rates against flawed opponents and costs little against sound ones in
 play, but it makes the agent several times easier to exploit by an opponent who knows it. Next
-steps are a faster turn solver in the playing agent, safe re-solving, a restricted Nash response for a formal safety bound, and
-external benchmarks against Slumbot and human players.
+steps are measuring the safe turn search with LBR over 100\,000 deals, search before the turn,
+a restricted Nash response for a formal bound on adaptation, and external benchmarks against
+Slumbot and strong human players.
 
 \section*{Data and Code Availability}
 The game engine, server, solvers and evaluation tools, with the commands and seeds behind every
@@ -823,6 +1107,22 @@ Trans. Econ. Comput.}, vol. 3, no. 2, Art. no. 8, 2015, doi: 10.1145/2716322.
 \bibitem{recht2011} B. Recht, C. R\'{e}, S. Wright, and F. Niu, ``Hogwild!: A lock-free approach
 to parallelizing stochastic gradient descent,'' in \emph{Adv. Neural Inf. Process. Syst.},
 vol. 24, 2011, pp. 693--701.
+
+\bibitem{burch2014} N. Burch, M. Johanson, and M. Bowling, ``Solving imperfect information games
+using decomposition,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, vol. 28, no. 1, 2014,
+doi: 10.1609/aaai.v28i1.8810.
+
+\bibitem{moravcik2016} M. Morav\v{c}\'{i}k, M. Schmid, K. Ha, M. Hlad\'{i}k, and S. J. Gaukrodger,
+``Refining subgames in large imperfect information games,'' in \emph{Proc. AAAI Conf. Artif.
+Intell.}, vol. 30, no. 1, 2016, doi: 10.1609/aaai.v30i1.10033.
+
+\bibitem{brown2017safe} N. Brown and T. Sandholm, ``Safe and nested subgame solving for
+imperfect-information games,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2017,
+pp. 689--699, arXiv:1705.02955.
+
+\bibitem{ganzfried2013} S. Ganzfried and T. Sandholm, ``Action translation in extensive-form games
+with large action spaces: Axioms, paradoxes, and the pseudo-harmonic mapping,'' in \emph{Proc.
+Int. Joint Conf. Artif. Intell. (IJCAI)}, 2013, pp. 120--128.
 
 \bibitem{steele2014} G. L. Steele, Jr., D. Lea, and C. H. Flood, ``Fast splittable pseudorandom
 number generators,'' in \emph{Proc. ACM Int. Conf. Object Oriented Program. Syst. Lang. Appl.

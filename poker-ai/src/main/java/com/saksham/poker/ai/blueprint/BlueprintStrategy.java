@@ -40,6 +40,7 @@ public class BlueprintStrategy extends BotStrategy {
     private final int resolveIterations;
     private final int turnIterations;
     private final boolean safeTurn;
+    private final boolean exactSizes;
     private final Parallel parallel;
     private final ThreadLocal<River> lastRiver = new ThreadLocal<>();
     private final ThreadLocal<Turn> lastTurn = new ThreadLocal<>();
@@ -79,13 +80,19 @@ public class BlueprintStrategy extends BotStrategy {
      */
     public BlueprintStrategy(CardBuckets abstraction, BlueprintTable table, BotStrategy fallback,
             int resolveIterations, int turnIterations, boolean safeTurn, Parallel parallel) {
-        this.safeTurn = safeTurn;
+        this(abstraction, table, fallback, new Search(resolveIterations, turnIterations, safeTurn, true, parallel));
+    }
+
+    /** A bot that searches as {@code search} says. */
+    public BlueprintStrategy(CardBuckets abstraction, BlueprintTable table, BotStrategy fallback, Search search) {
         this.abstraction = abstraction;
         this.table = table;
         this.fallback = fallback;
-        this.resolveIterations = resolveIterations;
-        this.turnIterations = turnIterations;
-        this.parallel = parallel;
+        this.resolveIterations = search.riverIterations();
+        this.turnIterations = search.turnIterations();
+        this.safeTurn = search.safeTurn();
+        this.exactSizes = search.exactSizes();
+        this.parallel = search.parallel();
     }
 
     @Override
@@ -99,7 +106,8 @@ public class BlueprintStrategy extends BotStrategy {
         if (!history.headsUp() || seen.holeCards().size() != 2 || history.bigBlindAmount() <= 0) {
             return fallback.decide(seen, random);
         }
-        Replay replay = Replay.of(seen, abstraction, table, temper(seen), turnIterations > 0 ? this::turn : null);
+        Replay replay = Replay.of(seen, abstraction, table, temper(seen), turnIterations > 0 ? this::turn : null,
+                exactSizes && turnIterations > 0, exactSizes && resolveIterations > 0);
         if (replay == null) {
             return fallback.decide(seen, random);
         }
@@ -278,6 +286,39 @@ public class BlueprintStrategy extends BotStrategy {
          */
         static Replay of(Observation seen, CardBuckets abstraction, BlueprintTable table, double temper,
                 java.util.function.Function<Replay, TurnSolver.Solution> turns) {
+            return of(seen, abstraction, table, temper, turns, false, false);
+        }
+
+        /**
+         * As above. With {@code exactTurn} or {@code exactRiver}, an opponent's bet on that street
+         * that the blueprint has no size for (more than {@link #OFF_TREE} of the pot from the size it
+         * maps to) is followed at its real size ({@link AbstractHand#withExtra}), so that the street's
+         * search solves for it. A first, cheap pass finds such bets; the second rebuilds the hand
+         * with them.
+         */
+        static Replay of(Observation seen, CardBuckets abstraction, BlueprintTable table, double temper,
+                java.util.function.Function<Replay, TurnSolver.Solution> turns, boolean exactTurn, boolean exactRiver) {
+            Replay first = build(seen, abstraction, table, temper, null, AbstractHand.start(), exactTurn, exactRiver);
+            if (first == null || (turns == null && first.offTree.isEmpty())) {
+                return first;
+            }
+            AbstractHand start = AbstractHand.start();
+            for (int i = 0; i < first.offTree.size(); i++) {
+                start = start.withExtra(first.offTree.get(i), first.offTreeTo.get(i));
+            }
+            return build(seen, abstraction, table, temper, turns, start, exactTurn, exactRiver);
+        }
+
+        /** How far from the size it maps to a bet must be, as a share of the pot, to be followed at its real size. */
+        static final double OFF_TREE = 0.05;
+
+        /** Points where the opponent bet a size the tree does not have, and the real sizes. */
+        final List<AbstractHand> offTree = new java.util.ArrayList<>();
+        final List<Long> offTreeTo = new java.util.ArrayList<>();
+
+        private static Replay build(Observation seen, CardBuckets abstraction, BlueprintTable table, double temper,
+                java.util.function.Function<Replay, TurnSolver.Solution> turns, AbstractHand start, boolean exactTurn,
+                boolean exactRiver) {
             HandHistory history = seen.history();
             Replay r = new Replay();
             r.me = history.smallBlind() ? 0 : 1;
@@ -289,7 +330,7 @@ public class BlueprintStrategy extends BotStrategy {
             double scale = AbstractHand.BIG_BLIND / (double) history.bigBlindAmount();
             Ranges ranges = new Ranges(abstraction, table, r.board, 1 - r.me, temper);
             r.ranges = ranges;
-            AbstractHand hand = AbstractHand.start();
+            AbstractHand hand = start;
             List<HandHistory.PublicAction> actions = history.actions();
             r.running = 0x5EED_0000_0000_0001L ^ ((long) r.hole[0] << 8 | r.hole[1]);
             for (int i = 0; i < actions.size(); i++) {
@@ -307,6 +348,25 @@ public class BlueprintStrategy extends BotStrategy {
                 }
                 r.running = mix(r.running ^ (a.streetTotal() * 31 + a.type().ordinal()));
                 int action = translate(hand, a, scale, unit(mix(r.running + i)));
+                boolean exact = hand.street() == 2 ? exactTurn : hand.street() == 3 && exactRiver;
+                if (exact && actor != r.me && isRaise(action) && action != AbstractHand.ALL_IN) {
+                    long to = Math.round(a.streetTotal() * scale);
+                    double pot = hand.pot() + hand.toCall(actor);
+                    if (Math.abs(to - hand.raiseTo(action)) > OFF_TREE * pot) {
+                        // Found here on the first pass, it is followed exactly from now on, so that
+                        // later points have the paths the second pass will give them.
+                        AbstractHand extended = contains(hand.legalActions(), AbstractHand.EXTRA) ? hand
+                                : hand.withExtra(hand, to);
+                        if (contains(extended.legalActions(), AbstractHand.EXTRA)) {
+                            if (extended != hand) {
+                                r.offTree.add(hand);
+                                r.offTreeTo.add(to);
+                                hand = extended;
+                            }
+                            action = AbstractHand.EXTRA;
+                        }
+                    }
+                }
                 if (hand.street() == 2 && turns != null && r.turnSolution == null) {
                     r.turnSolution = turns.apply(r);
                 }
@@ -351,6 +411,19 @@ public class BlueprintStrategy extends BotStrategy {
                 riverKey = mix(running ^ (long) board[3] << 6 ^ board[4]);
             }
             return next;
+        }
+
+        private static boolean isRaise(int action) {
+            return action != AbstractHand.FOLD && action != AbstractHand.CALL;
+        }
+
+        private static boolean contains(int[] actions, int action) {
+            for (int x : actions) {
+                if (x == action) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static int translate(AbstractHand hand, HandHistory.PublicAction a, double scale, double draw) {
@@ -482,10 +555,51 @@ public class BlueprintStrategy extends BotStrategy {
             }
             int b = buckets[c];
             if (!known[b]) {
-                byBucket[b] = table.strategyOrCall(hand.key(b), legal)[choice];
+                byBucket[b] = blueprintChance(hand, legal, choice, b);
                 known[b] = true;
             }
             return byBucket[b];
+        }
+
+        /**
+         * The blueprint's chance of {@code legal[choice]} for bucket {@code b}. Where the hand offers
+         * a size the blueprint never had ({@link AbstractHand#EXTRA}), it uses the blueprint's own
+         * actions, the extra size counting as the nearest of its raises.
+         */
+        private double blueprintChance(AbstractHand hand, int[] legal, int choice, int b) {
+            int extraAt = -1;
+            for (int i = 0; i < legal.length; i++) {
+                if (legal[i] == AbstractHand.EXTRA) {
+                    extraAt = i;
+                }
+            }
+            if (extraAt < 0) {
+                return table.strategyOrCall(hand.key(b), legal)[choice];
+            }
+            int[] tree = new int[legal.length - 1];
+            for (int i = 0, k = 0; i < legal.length; i++) {
+                if (i != extraAt) {
+                    tree[k++] = legal[i];
+                }
+            }
+            int action = legal[choice];
+            if (action == AbstractHand.EXTRA) {
+                long to = hand.raiseTo(AbstractHand.EXTRA);
+                long best = Long.MAX_VALUE;
+                for (int x : tree) {
+                    if (x != AbstractHand.FOLD && x != AbstractHand.CALL && Math.abs(hand.raiseTo(x) - to) < best) {
+                        best = Math.abs(hand.raiseTo(x) - to);
+                        action = x;
+                    }
+                }
+            }
+            double[] probs = table.strategyOrCall(hand.key(b), tree);
+            for (int i = 0; i < tree.length; i++) {
+                if (tree[i] == action) {
+                    return probs[i];
+                }
+            }
+            return 0;
         }
 
         /** Both ranges once the turn card is out. */

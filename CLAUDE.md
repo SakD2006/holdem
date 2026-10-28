@@ -131,7 +131,9 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
 - The arena (`poker-ai`, `ArenaMain`) is how bot strength is measured: about 100,000 hands a
   second, results in big blinds per 100 hands with a margin. Bots: `easy`, `solid`, `simulation`,
   `adaptive`, `blueprint` and `blueprint-adaptive` (Expert; need `--abstraction` and `--blueprint`),
-  and flawed ones to test against: `caller`, `maniac`, `overfolder`, `chameleon`. Heads-up results
+  and flawed ones to test against: `caller`, `maniac`, `overfolder`, `chameleon`, and `sizer` (the
+  blueprint betting 0.7x or 1.4x its sizes, to attack bet-size rounding; `--exact no` makes the
+  Expert bot round off-tree bets instead of re-solving for them). Heads-up results
   vary a lot: compare strategies over 20,000 hands or more (about ±10 to ±20 bb/100). Before changing a strategy, run it; after, run it again with the same `--seed`. A
   difference smaller than the margins means nothing. Do not tune only against one line-up.
 - `LbrMain` (Java LBR, `blueprint.LocalBestResponse`) measures the playing bot, including the adaptive
@@ -147,6 +149,8 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
   the adaptation layer off (better against strong players); `blueprint.turn.iterations` turns on turn
   search (`TurnSolver`, a port of `trainer/src/holdem/turn.rs`). poker-ai starts no threads: a turn
   solve runs its 48 river cards through `Parallel`, which the server backs with `TurnSearchThreads`.
+  Turn search is safe re-solving (Maxmargin) unless `blueprint.turn.safe=false`. On searched streets
+  an opponent's off-tree bet is solved at its real size (`AbstractHand.withExtra`, `Search.exactSizes`).
 - A bot's memory of opponents (`OpponentBook`, inside its `TableObserver`) may hold only what the
   whole table saw. Hole cards go in only from a `Showdown` message. Never feed it from `HandRecord`,
   the database or the engine.

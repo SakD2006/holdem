@@ -8,6 +8,7 @@ import com.saksham.poker.ai.blueprint.AbstractionData;
 import com.saksham.poker.ai.blueprint.AdaptiveBlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintTable;
+import com.saksham.poker.ai.blueprint.Search;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -36,6 +37,7 @@ public final class ArenaMain {
         String abstractionFile = null;
         String blueprintFile = null;
         int resolve = 200;
+        boolean exact = true;
         try {
             for (int i = 0; i + 1 < args.length; i += 2) {
                 switch (args[i]) {
@@ -46,6 +48,7 @@ public final class ArenaMain {
                     case "--abstraction" -> abstractionFile = args[i + 1];
                     case "--blueprint" -> blueprintFile = args[i + 1];
                     case "--resolve" -> resolve = Integer.parseInt(args[i + 1]);
+                    case "--exact" -> exact = args[i + 1].equals("yes");
                     default -> throw new IllegalArgumentException("Unknown option " + args[i] + ".");
                 }
             }
@@ -54,7 +57,8 @@ public final class ArenaMain {
             }
             BotStrategy blueprint = null;
             BotStrategy adaptiveBlueprint = null;
-            if (line.contains("blueprint")) {
+            BotStrategy sizer = null;
+            if (line.contains("blueprint") || line.contains("sizer")) {
                 if (abstractionFile == null || blueprintFile == null) {
                     throw new IllegalArgumentException("The blueprint bot needs --abstraction FILE and --blueprint FILE "
                             + "(written by the trainer).");
@@ -62,8 +66,11 @@ public final class ArenaMain {
                 long loading = System.nanoTime();
                 AbstractionData buckets = AbstractionData.read(map(abstractionFile));
                 BlueprintTable table = BlueprintTable.read(map(blueprintFile));
-                blueprint = new BlueprintStrategy(buckets, table, new AdaptiveStrategy(deals), resolve);
-                adaptiveBlueprint = new AdaptiveBlueprintStrategy(buckets, table, new AdaptiveStrategy(deals), resolve);
+                Search search = Search.river(resolve).withExactSizes(exact);
+                blueprint = new BlueprintStrategy(buckets, table, new AdaptiveStrategy(deals), search);
+                adaptiveBlueprint = new AdaptiveBlueprintStrategy(buckets, table, new AdaptiveStrategy(deals), search);
+                // The attacker plays the plain blueprint, without search, at sizes the tree does not have.
+                sizer = new SizeAttacker(new BlueprintStrategy(buckets, table, new AdaptiveStrategy(deals), 0));
                 System.out.printf("blueprint loaded in %.1f seconds%n", (System.nanoTime() - loading) / 1e9);
             }
             List<Arena.Entrant> entrants = new ArrayList<>();
@@ -71,6 +78,7 @@ public final class ArenaMain {
                 BotStrategy strategy = switch (kind.trim()) {
                     case "blueprint" -> blueprint;
                     case "blueprint-adaptive" -> adaptiveBlueprint;
+                    case "sizer" -> sizer;
                     default -> strategy(kind.trim(), deals);
                 };
                 entrants.add(new Arena.Entrant(kind.trim() + "-" + (entrants.size() + 1), strategy));
@@ -83,7 +91,7 @@ public final class ArenaMain {
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
             System.err.println("Usage: ArenaMain [--hands N] [--bots easy,solid,simulation,adaptive,blueprint,blueprint-adaptive,caller,maniac,"
-                    + "overfolder,chameleon] [--seed N] [--deals N] [--abstraction FILE --blueprint FILE [--resolve N]]");
+                    + "overfolder,chameleon,sizer] [--seed N] [--deals N] [--abstraction FILE --blueprint FILE [--resolve N] [--exact yes|no]]");
             System.exit(2);
         } catch (IOException e) {
             System.err.println("Could not read a blueprint file: " + e.getMessage());
