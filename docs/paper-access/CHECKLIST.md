@@ -1,6 +1,6 @@
 # Paper checklist: a laptop-trained agent that can play professionals
 
-Target: IEEE Access, the combined paper. Authors: Saksham Devesh Dubey, Devarsh Devang Uchat, K. Santhi (corresponding).
+Target: IEEE Access, the combined paper. Authors: Saksham Devesh Dubey, Devarsh Devang Uchat, Santhi Krishnan (corresponding).
 Current draft: `docs/paper-access/main.tex` (7 pages; rated about 6/10, 2026-10-26).
 
 Tick a box only when its **Done when** line is true. Keep every number in the paper traceable to
@@ -50,7 +50,7 @@ P2 = polish. Parts are in the order to do them.
 - [ ] **A4. Fill the placeholders.** Write the funding line, set the repository to public with a
   tagged release, and finish the AI-use statement (IEEE requires disclosure of AI-generated text,
   and says where). Write the three biographies (B.Tech. branch, VIT Vellore, research interests;
-  Devarsh Devang Uchat; K. Santhi). Add photos and ORCIDs. (S)
+  Devarsh Devang Uchat; Santhi Krishnan). Add photos and ORCIDs. (S)
 - [x] **A5. Check every reference against the original paper.** Check authors, title, venue,
   year, pages and DOI; add a DOI wherever one exists. (S)
 
