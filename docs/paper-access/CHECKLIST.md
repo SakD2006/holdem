@@ -52,7 +52,7 @@ P2 = polish. Parts are in the order to do them.
   and says where). Write the three biographies (B.Tech. branch, VIT Vellore, research interests;
   Devarsh Devang Uchat). Santhi Krishnan's biography is done (from the VIT directory, 2026-11-03;
   ORCID 0000-0001-7078-5198); photo added 2026-11-03. ORCIDs (entered at submission, not printed by us): Saksham Devesh Dubey
-  0009-0007-1096-7142; Santhi Krishnan 0000-0001-7078-5198; Devarsh Devang Uchat still needed.
+  0009-0007-1096-7142; Santhi Krishnan 0000-0001-7078-5198; Devarsh Devang Uchat 0009-0006-6939-5647. Biographies written; Devarsh's research interests still needed.
   Photos still needed for Saksham and Devarsh. (S)
 - [x] **A5. Check every reference against the original paper.** Check authors, title, venue,
   year, pages and DOI; add a DOI wherever one exists. (S)
