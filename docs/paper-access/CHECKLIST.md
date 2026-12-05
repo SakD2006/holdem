@@ -84,13 +84,15 @@ P2 = polish. Parts are in the order to do them.
   largest leak or S4 needs it. (L)
 - [ ] **S6. LBR over the whole game** (was C3): preflop included, and with more bet sizes for the
   responder, so the lower bound is tighter. Report it beside the postflop-only number. (M)
-- [ ] **S7. A deeper game for real play** (was B2, B3): stack depth as a parameter (200 bb for
+- [x] **S7. A deeper game for real play** (was B2, B3): stack depth as a parameter (200 bb for
   Slumbot); more preflop sizes (2, 2.5, 3, 4 bb opens; 3-bet and 4-bet sizes); train a 200 bb
   blueprint; LBR by street. Tests that the tree is legal at both depths. (M + L compute)
   Code done 2026-12-05: `Tree` (trainer) and `GameTree` (Java), `SHALLOW` unchanged and `DEEP` at 200 bb
   (opens 2, 2.5, 3, 4 bb; 3-bets of 1 and 1.5 pots); blueprint files record their tree; tests on both
-  trees in the trainer and deep-tree fixtures for the Java port. Left: train the deep blueprint
-  (`experiments/train-deep.sh`, the user's run) and LBR by street on it.
+  trees in the trainer and deep-tree fixtures for the Java port. Trained 2026-12-05 (`experiments/train-deep.sh`,
+  output in `train-deep.txt`): 60M iterations in 9 min, 8.98M information sets. LBR (100k deals, river
+  re-solved) by street: flop -16 ±88, turn 181 ±83, river -40 ±66; after the flop 395 ±105 (shallow:
+  332 ±58, within the margins); whole game 388 ±141. Next: turn search on it, and the Slumbot rematch.
 - [x] **S8. Decision time.** Every search must finish within a fixed budget on the laptop (for
   example 5 s per decision, as a person would take). Measure median and 99th percentile per street
   in the Java bot; this also fills the compute table (F4). (S)
