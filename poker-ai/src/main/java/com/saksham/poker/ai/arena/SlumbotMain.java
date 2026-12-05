@@ -178,5 +178,9 @@ public final class SlumbotMain {
         }
         System.out.printf("%d hands in %.1f min against Slumbot: %+.0f ± %.0f mbb/hand (95%%); log %s%n",
                 result.hands(), (System.nanoTime() - started) / 6e10, result.mbbPerHand(), result.margin(), log);
+        if (!result.baselines().isEmpty()) {
+            System.out.printf("baseline (luck removed by Slumbot, %d hands): %+.0f ± %.0f mbb/hand (95%%)%n",
+                    result.baselines().size(), result.baselineMbbPerHand(), result.baselineMargin());
+        }
     }
 }

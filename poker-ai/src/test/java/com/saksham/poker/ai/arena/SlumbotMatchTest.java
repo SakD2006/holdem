@@ -85,7 +85,7 @@ class SlumbotMatchTest {
                 .expect("k").answer("{'action':'b200c/kk/kk/','client_pos':0,'hole_cards':['Ac','9d'],"
                         + "'board':['Kh','9c','4s','2d','7h'],'token':'t2'}")
                 .expect("k").answer("{'action':'b200c/kk/kk/kk','client_pos':0,'hole_cards':['Ac','9d'],"
-                        + "'board':['Kh','9c','4s','2d','7h'],'bot_hole_cards':['Qs','Qd'],'winnings':-200,"
+                        + "'board':['Kh','9c','4s','2d','7h'],'bot_hole_cards':['Qs','Qd'],'winnings':-200,'baseline_winnings':300,"
                         + "'token':'t2'}")
                 // Hand 2: the bot is the button; it limps, Slumbot raises and keeps betting.
                 .answer("{'action':'','client_pos':1,'hole_cards':['Th','Tc'],'board':[],'token':'t2'}")
@@ -108,6 +108,8 @@ class SlumbotMatchTest {
         assertThat(slumbot.answers).isEmpty();
         assertThat(result.winnings()).containsExactly(-200L, -1800L);
         assertThat(result.mbbPerHand()).isEqualTo(-10_000);
+        assertThat(result.baselines()).containsExactly(300L);
+        assertThat(result.baselineMbbPerHand()).isEqualTo(3_000);
         assertThat(result.token()).isEqualTo("t2");
         // The first request had no token; later ones use the newest token Slumbot gave.
         assertThat(slumbot.tokens.get(0)).isNull();

@@ -99,8 +99,10 @@ P2 = polish. Parts are in the order to do them.
 Slumbot is a strong, public heads-up agent (2018 competition winner) with an online API. It plays
 200 big blinds deep, with blinds 50/100 and stacks of 20,000.
 
-- [ ] **B1. Ask the user for permission** before any traffic to the Slumbot server; record the
+- [x] **B1. Ask the user for permission** before any traffic to the Slumbot server; record the
   approval in this file. Read its terms of use and rate limits first. (S)
+  Approved by the user in chat on 2026-12-05 ("start the slumbot match"). Slumbot's API page lists no
+  rate limits or terms beyond its rules; the client sends one request at a time.
 - B2, B3 (deeper stacks and a 200 bb blueprint) moved to S7.
 - [x] **B4. Translate Slumbot's bets that are off our tree.** Reuse the pseudo-harmonic mapping
   (`ActionTranslator`). Add a test with Slumbot's real action strings. (S)

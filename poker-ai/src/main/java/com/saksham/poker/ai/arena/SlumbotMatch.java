@@ -24,8 +24,12 @@ import java.util.function.Consumer;
  */
 public final class SlumbotMatch {
 
-    /** The outcome of the hands played: chips won by the bot in each, in order. */
-    public record Result(List<Long> winnings, String token) {
+    /**
+     * The outcome of the hands played: chips won by the bot in each, in order, and Slumbot's
+     * {@code baseline_winnings} for each hand that had one: how much better the bot did than Slumbot
+     * would have with the same cards in the same seat, which removes much of the luck.
+     */
+    public record Result(List<Long> winnings, List<Long> baselines, String token) {
 
         public int hands() {
             return winnings.size();
@@ -33,18 +37,37 @@ public final class SlumbotMatch {
 
         /** Mean result in milli-big-blinds per hand. */
         public double mbbPerHand() {
-            return winnings.stream().mapToLong(Long::longValue).average().orElse(0) * 1000 / SlumbotHand.BIG_BLIND;
+            return mean(winnings);
         }
 
         /** Half-width of the 95% interval of {@link #mbbPerHand}. */
         public double margin() {
-            int n = hands();
+            return margin(winnings);
+        }
+
+        /** Mean baseline result in milli-big-blinds per hand, over the hands that had one. */
+        public double baselineMbbPerHand() {
+            return mean(baselines);
+        }
+
+        /** Half-width of the 95% interval of {@link #baselineMbbPerHand}. */
+        public double baselineMargin() {
+            return margin(baselines);
+        }
+
+        private static double mean(List<Long> chips) {
+            return chips.stream().mapToLong(Long::longValue).average().orElse(Double.NaN) * 1000
+                    / SlumbotHand.BIG_BLIND;
+        }
+
+        private static double margin(List<Long> chips) {
+            int n = chips.size();
             if (n < 2) {
                 return Double.NaN;
             }
-            double mean = mbbPerHand();
+            double mean = mean(chips);
             double sum = 0;
-            for (long w : winnings) {
+            for (long w : chips) {
                 double x = w * 1000.0 / SlumbotHand.BIG_BLIND - mean;
                 sum += x * x;
             }
@@ -73,6 +96,7 @@ public final class SlumbotMatch {
      */
     public Result play(int hands, String token, Consumer<ObjectNode> log) throws IOException {
         List<Long> winnings = new ArrayList<>();
+        List<Long> baselines = new ArrayList<>();
         for (int n = 0; n < hands; n++) {
             ObjectNode record = JSON.createObjectNode();
             record.put("hand", n);
@@ -96,6 +120,9 @@ public final class SlumbotMatch {
                     hand.ending(won, cards(r.get("bot_hole_cards"))).forEach(observer::accept);
                     winnings.add(won);
                     record.put("winnings", won);
+                    if (r.has("baseline_winnings")) {
+                        baselines.add(r.get("baseline_winnings").asLong());
+                    }
                     break;
                 }
                 SlumbotHand.Request q = hand.request();
@@ -111,7 +138,7 @@ public final class SlumbotMatch {
             }
             log.accept(record);
         }
-        return new Result(List.copyOf(winnings), token);
+        return new Result(List.copyOf(winnings), List.copyOf(baselines), token);
     }
 
     private static JsonNode checked(JsonNode r) throws IOException {
