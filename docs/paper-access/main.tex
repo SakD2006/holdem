@@ -9,6 +9,7 @@
 \usepackage{algorithm}
 \usepackage{algorithmic}
 \usepackage{graphicx}
+\usepackage{array}
 \usepackage{textcomp}
 \usepackage{xcolor}
 
@@ -129,17 +130,33 @@ Section~\ref{sec:conclusion} concludes.
 Counterfactual regret minimization (CFR) learns an approximate equilibrium of a two-player
 zero-sum game by self-play, minimizing regret separately at every information
 set~\cite{zinkevich2007}. CFR+ floors regrets at zero and weights later iterations
-more~\cite{tammelin2014}; discounted CFR generalizes this weighting~\cite{brown2019dcfr}. Monte
+more~\cite{tammelin2014}; discounted CFR generalizes this weighting~\cite{brown2019dcfr}. With
+CFR+, heads-up limit Hold'em was essentially solved~\cite{bowling2015}. Monte
 Carlo variants sample chance outcomes and opponent actions so that an iteration costs a small
-part of a full tree walk~\cite{lanctot2009}; Pluribus trained its blueprint with a linearly
-weighted, externally sampled variant~\cite{brown2019}. DeepStack~\cite{moravcik2017}, Libratus
-and Pluribus add search during play, and ReBeL combines search with reinforcement
-learning~\cite{brown2020}. Re-solving a subgame from the ranges a blueprint implies can be
+part of a full tree walk~\cite{lanctot2009}, and baselines reduce the variance this
+sampling adds~\cite{schmid2019}; Pluribus trained its blueprint with a linearly
+weighted, externally sampled variant~\cite{brown2019}. Deep CFR and DREAM replace the tables of
+regrets with neural networks trained on sampled regrets, which removes the need for card
+buckets~\cite{brown2019deep,steinberger2020}.
+
+\subsection{Search During Play}
+Libratus~\cite{brown2018} solves the rest of the hand from the turn onward, as our agent does.
+DeepStack~\cite{moravcik2017} and Pluribus~\cite{brown2019} search a few actions ahead and value
+the leaves with neural networks or with a few continuation strategies of the
+blueprint~\cite{brown2018depth}. Supremus improves DeepStack's value networks and solver and
+beats Slumbot, a strong agent without search that won the 2018 Annual Computer Poker
+Competition, by $176\pm44$ milli-big-blinds per hand over 150\,000 hands~\cite{zarick2020}. ReBeL combines
+search with reinforcement learning on public belief states~\cite{brown2020}, and Student of
+Games extends the approach to perfect-information games~\cite{schmid2023}; AlphaHoldem instead
+trains a policy end to end with reinforcement learning~\cite{zhao2022}. These agents rely on
+clusters of machines or on graphics processing units (GPUs). Ours trains on one laptop with no GPU and searches the turn and
+river with tables of regrets, without neural networks. Re-solving a subgame from the ranges a blueprint implies can be
 exploited by an opponent who left those ranges earlier; safe subgame solving prevents this with a
 gadget that lets the opponent's hands take what they could win against the blueprint instead
 (Resolve~\cite{burch2014}) or plays against the hands that gain most over it
 (Maxmargin~\cite{moravcik2016,brown2017safe}). Bets the abstraction lacks are mapped onto its
 sizes~\cite{ganzfried2013} or, where the agent searches, solved for exactly~\cite{brown2018}.
+Section~\ref{sec:related-positioning} compares these agents with ours.
 
 \subsection{Abstraction and its Pathologies}
 NLHE is far too large to solve directly, so similar hands are grouped into buckets and only a
@@ -154,7 +171,16 @@ abstraction~\cite{johanson2013}. We observe the latter and locate it by betting 
 Exact exploitability can be computed only for small games. Local best response~\cite{lisy2017}
 gives a lower bound for NLHE: an opponent that knows its own cards, tracks the range of hands
 the strategy may hold, and picks the action with the best value under a check-down assumption.
-It showed that several strong competition agents were highly exploitable.
+It showed that several strong competition agents were highly exploitable. A learned best
+response~\cite{timbers2022} gives tighter bounds at much greater cost. Head-to-head matches
+measure something else, and the two can disagree: a reimplementation of DeepStack held its own
+against LBR yet lost to Slumbot by $63\pm40$ milli-big-blinds per hand~\cite{zarick2020}. Matches against
+agents and people are noisy; the action-informed value assessment tool (AIVAT)~\cite{burch2018} removes much of the luck from their results.
+Published LBR figures also differ in setting: DeepStack, Supremus and ReBeL report what the
+\emph{agent} wins against an LBR restricted to a few actions~\cite{moravcik2017,zarick2020,brown2020},
+whereas we report what an LBR that uses the agent's own bet sizes wins \emph{from} the agent, at
+100 big blinds. The numbers are therefore not comparable. What we add is LBR by betting round,
+which shows where a strategy loses rather than only how much.
 
 \subsection{Opponent Modeling and Safe Exploitation}
 Early poker agents adjusted to observed action frequencies~\cite{billings1998,billings2002};
@@ -164,6 +190,35 @@ response bounds that risk by mixing a model with an equilibrium~\cite{johanson20
 exploitation bounds the loss relative to the game value~\cite{ganzfried2011,ganzfried2015}. Our
 adaptation layer uses engineering bounds instead of a formal guarantee; Section~\ref{sec:limits}
 discusses the difference.
+
+\subsection{Positioning}
+\label{sec:related-positioning}
+Table~\ref{tab:positioning} sets our agent beside published agents. It is far cheaper than
+any of them, and it is the only one that adapts to opponents, but unlike them it has not yet
+played an outside opponent, so it cannot claim their strength.
+
+\begin{table*}[t]
+\caption{Our Agent Beside Published No-Limit Hold'em Agents}
+\label{tab:positioning}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{2.8cm}l>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\hline
+Agent & Game & Training compute & Search in play & Adapts & Published result (milli-big-blinds per hand) \\
+\hline
+Libratus~\cite{brown2018} & Heads-up & See~\cite{brown2018} & Turn and river, to the end & No & $+147\pm39$ against top professionals$^a$ \\
+Pluribus~\cite{brown2019} & Six-player & 12\,400 core-hours & Depth-limited & No & $+48\pm25$ against professionals (5 humans, 1 Pluribus)$^b$ \\
+ReBeL~\cite{brown2020} & Heads-up & Up to 128 machines, 8 GPUs each$^c$ & Depth-limited, value net & No & $+45\pm5$ against Slumbot$^a$ \\
+Supremus~\cite{zarick2020} & Heads-up & GPU; 85 million training subgames & Each round, value net & No & $+176\pm44$ against Slumbot$^b$ \\
+Ours & Heads-up, 100 big blinds & 2.4 core-hours, one laptop & Turn and river, to the end & Optional & None yet (Section~\ref{sec:limits}) \\
+\hline
+\multicolumn{6}{@{}p{0.95\textwidth}}{$^a$\,$\pm$ one standard deviation, as reported
+in~\cite{brown2020}. $^b$\,$\pm$ one standard error. $^c$\,For generating training data.
+Results against different
+opponents are not comparable with one another; our own intervals are 95\%.}
+\end{tabular}
+\end{table*}
 
 % ============================================================================
 \section{Problem Setting}
@@ -470,6 +525,7 @@ solution all include them.
 \caption{Training Speed on an Apple M3 Pro (12 Cores), Heads-Up NLHE, 50 Buckets per Round}
 \label{tab:speed}
 \centering
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{lrr}
 \hline
 Change & 1 core & 12 cores \\
@@ -742,7 +798,7 @@ $332\pm58$, the value in Table~\ref{tab:resolve}, which agrees with the Java LBR
 Section~\ref{sec:results-safety}. The paired difference is therefore the reliable result; the
 level reached with turn search needs more deals to pin down.
 
-Turn search is expensive. The run with it took 12.3~hours on twelve cores, about 10 CPU-seconds
+Turn search is expensive. The run with it took 12.3~hours on twelve cores, about 10 core-seconds
 per hand of LBR, against 3.5~minutes without it; with the faster solver of
 Section~\ref{sec:turn-resolve} a deal costs 10.2 CPU-seconds instead of 19.5, and 116 of 120
 deals re-run with it gave exactly the same result (the other four differ through rounding that
@@ -847,11 +903,12 @@ Training hardware & 1 laptop, 12 cores & 1 server, 64 cores \\
 Training time & 12 min & 8 days \\
 Training compute & 2.4 core-hours & 12\,400 core-hours \\
 Training memory & 1.1\,GB table & $<512$\,GB \\
-Strategy files & 99\,MB $+$ 137\,MB & \pending{size} \\
-Play hardware & 1 laptop, 12 cores & 2 CPUs (28 cores) \\
+Strategy files & 99\,MB $+$ 137\,MB & not reported \\
+Play hardware & 1 laptop, 12 cores & 2 processors (28 cores) \\
 Play memory & 2\,GB heap $+$ 236\,MB files & $<128$\,GB \\
-Turn decision & 5.4\,s (99th pct.\ 5.9\,s) & \pending{published value} \\
+Turn decision & 5.4\,s (99th pct.\ 5.9\,s) & 1--33\,s per search \\
 River decision & 0.35\,s (99th pct.\ 0.45\,s) & \\
+Pace of play & & 20\,s per hand \\
 \hline
 \multicolumn{3}{p{0.9\columnwidth}}{\footnotesize Ours: Apple M3 Pro, abstraction plus
 $6\times10^7$ iterations; in play, safe turn search with 100 iterations and river search with
@@ -1007,7 +1064,29 @@ blueprint's; a restricted Nash response~\cite{johanson2008} on top of the bluepr
 a formal bound.
 
 \textbf{No external benchmark or human study yet.} \pending{Matches against Slumbot; a study with
-human players.}
+human players.} Until then, LBR is our only measure of strength, and LBR can rate an agent better
+than head-to-head play does~\cite{zarick2020}.
+
+\textbf{Stack depth.} We play 100 big blinds deep; the Annual Computer Poker Competition, Slumbot
+and most published agents play 200. Deeper stacks give more room for bets and raises, so our
+results may not carry over.
+
+\textbf{Seeds and settings.} Most results come from one seed, one betting abstraction and one
+card abstraction.
+LBR uses the strategy's own bet sizes, so a responder with other sizes could win more.
+
+\textbf{Heads-up only.} The server seats up to six players, but every result here is heads-up,
+where an equilibrium guarantees not to lose on average; with more players it does not.
+
+% ============================================================================
+\section{Ethics and Broader Impact}
+\label{sec:ethics}
+Strong poker agents can be used to cheat at online poker, which commercial sites forbid. Our
+agent runs only inside its own game on a local network, with no real money and no connection to
+any commercial site, and we do not provide one. Every match in this article is between programs;
+no person took part. The methods also apply to other settings with hidden information, such as
+negotiation and security, and the agent's low cost makes such research open to groups without
+large computing budgets.
 
 % ============================================================================
 \section{Conclusion}
@@ -1036,7 +1115,7 @@ fixed release)}.
 \section*{Acknowledgment}
 The authors used Claude (Anthropic), an AI assistant, to help write and review the software
 described here and to draft and edit the text of all sections of this article. The authors
-designed the study, ran the experiments, checked every result and reference, and takes
+designed the study, ran the experiments, checked every result and reference, and take
 responsibility for the content. \pending{Adjust this statement to match actual use; add anyone
 who helped but is not an author.}
 
@@ -1129,6 +1208,44 @@ Int. Joint Conf. Artif. Intell. (IJCAI)}, 2013, pp. 120--128.
 \bibitem{steele2014} G. L. Steele, Jr., D. Lea, and C. H. Flood, ``Fast splittable pseudorandom
 number generators,'' in \emph{Proc. ACM Int. Conf. Object Oriented Program. Syst. Lang. Appl.
 (OOPSLA)}, 2014, pp. 453--472, doi: 10.1145/2660193.2660195.
+
+\bibitem{bowling2015} M. Bowling, N. Burch, M. Johanson, and O. Tammelin, ``Heads-up limit
+hold'em poker is solved,'' \emph{Science}, vol. 347, no. 6218, pp. 145--149, 2015,
+doi: 10.1126/science.1259433.
+
+\bibitem{schmid2019} M. Schmid, N. Burch, M. Lanctot, M. Moravcik, R. Kadlec, and M. Bowling,
+``Variance reduction in Monte Carlo counterfactual regret minimization (VR-MCCFR) for extensive
+form games using baselines,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, vol. 33, 2019,
+pp. 2157--2164, doi: 10.1609/aaai.v33i01.33012157.
+
+\bibitem{brown2019deep} N. Brown, A. Lerer, S. Gross, and T. Sandholm, ``Deep counterfactual
+regret minimization,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2019, arXiv:1811.00164.
+
+\bibitem{steinberger2020} E. Steinberger, A. Lerer, and N. Brown, ``DREAM: Deep regret
+minimization with advantage baselines and model-free learning,'' 2020, \emph{arXiv:2006.10410}.
+
+\bibitem{brown2018depth} N. Brown, T. Sandholm, and B. Amos, ``Depth-limited solving for
+imperfect-information games,'' 2018, \emph{arXiv:1805.08195}.
+
+\bibitem{zarick2020} R. Zarick, B. Pellegrino, N. Brown, and C. Banister, ``Unlocking the
+potential of deep counterfactual value networks,'' 2020, \emph{arXiv:2007.10442}.
+
+\bibitem{schmid2023} M. Schmid \emph{et al.}, ``Student of Games: A unified learning algorithm
+for both perfect and imperfect information games,'' \emph{Sci. Adv.}, vol. 9, no. 46, 2023,
+doi: 10.1126/sciadv.adg3256.
+
+\bibitem{zhao2022} E. Zhao, R. Yan, J. Li, K. Li, and J. Xing, ``AlphaHoldem: High-performance
+artificial intelligence for heads-up no-limit poker via end-to-end reinforcement learning,'' in
+\emph{Proc. AAAI Conf. Artif. Intell.}, vol. 36, no. 4, 2022, pp. 4689--4697,
+doi: 10.1609/aaai.v36i4.20394.
+
+\bibitem{timbers2022} F. Timbers \emph{et al.}, ``Approximate exploitability: Learning a best
+response,'' in \emph{Proc. 31st Int. Joint Conf. Artif. Intell. (IJCAI)}, 2022, pp. 3487--3493,
+doi: 10.24963/ijcai.2022/484.
+
+\bibitem{burch2018} N. Burch, M. Schmid, M. Moravcik, D. Morrill, and M. Bowling, ``AIVAT: A new
+variance reduction technique for agent evaluation in imperfect information games,'' in
+\emph{Proc. AAAI Conf. Artif. Intell.}, vol. 32, no. 1, 2018, doi: 10.1609/aaai.v32i1.11481.
 
 \end{thebibliography}
 

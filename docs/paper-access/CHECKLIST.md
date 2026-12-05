@@ -1,7 +1,7 @@
 # Paper checklist: a laptop-trained agent that can play professionals
 
 Target: IEEE Access, the combined paper. Authors: Saksham Devesh Dubey, Devarsh Devang Uchat, Santhi Krishnan (corresponding).
-Current draft: `docs/paper-access/main.tex` (7 pages; rated about 6/10, 2026-10-26).
+Current draft: `docs/paper-access/main.tex` (12 pages, 2026-12-05).
 
 Tick a box only when its **Done when** line is true. Keep every number in the paper traceable to
 a script in `docs/paper-access/experiments/` (raw output in `trainer/runs/`) that regenerates it.
@@ -118,8 +118,8 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   (L: wall clock)
   Done when: there is a table with hands, raw mbb/hand ± 95%, AIVAT mbb/hand ± 95%, plus a
   figure of cumulative winnings with an interval band.
-- [ ] **B8. Place the results among published Slumbot results** (for example ReBeL and
-  AlphaHoldem; check each paper's exact numbers and match length), with compute used. (S)
+- [ ] **B8. Place the results among published Slumbot results** (ReBeL +45 ±5 and Supremus +176 ±44
+  mbb/hand are in Table 1; AlphaHoldem's numbers could not be read, its site blocks fetching; check each paper's exact numbers and match length), with compute used. (S)
 
 ## Part E. Strong human players (P0 for the headline; start E1 paperwork now)
 
@@ -245,8 +245,15 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   - a recent survey of opponent modelling.
 
   End each subsection with one sentence on what we do differently. (M)
-- [ ] **G3. A positioning table**: each agent with its compute, whether it adapts, whether it
+  2026-12-05: added, each checked on Crossref or arXiv: Cepheus, VR-MCCFR, Deep CFR, DREAM,
+  depth-limited solving, Supremus, Student of Games, AlphaHoldem, approximate best response, AIVAT;
+  new subsection "Search During Play" and the LBR-vs-head-to-head caution. Still to add once they
+  can be checked (dblp, Semantic Scholar and AAAI refused automated lookups): data-biased response,
+  implicit modelling, continual depth-limited responses, the Slumbot paper (Jackson 2013), Baby
+  Tartanian8, and an opponent-modelling survey.
+- [x] **G3. A positioning table**: each agent with its compute, whether it adapts, whether it
   re-solves, and its result vs Slumbot or humans. (S)
+  Done 2026-12-05 (Table 1): Libratus, Pluribus, ReBeL, Supremus and ours.
 - [ ] **G4. Figures.** Every figure must be readable in grayscale at column width and at ≥300 dpi
   (vector PDF preferred). Needed:
   - LBR by street against iterations (C4);
@@ -259,29 +266,40 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   adaptive decision. (S)
   Done 2026-10-29: Algorithms 1 (parallel linear MCCFR), 2 (vector turn re-solving, two-pass walk,
   gadget) and 3 (LBR decision). The adaptive decision is given by its equations instead.
-- [ ] **G6. A notation table**; define every abbreviation at first use, in the abstract and again
+- [x] **G6. A notation table**; define every abbreviation at first use, in the abstract and again
   in the body (IEEE Access rule). (S)
-  Table `tab:notation` and 16 numbered equations added 2026-10-29; the abbreviation pass is left.
-- [ ] **G7. A threats-to-validity section**: abstraction choice, synthetic opponents, API
+  Table `tab:notation` and 16 numbered equations added 2026-10-29; abbreviation pass done 2026-12-05.
+- [x] **G7. A threats-to-validity section**: abstraction choice, synthetic opponents, API
   match length, human sample, heads-up only, 100 vs 200 bb. (S)
-- [ ] **G8. An ethics and broader-impact paragraph**: bots on real-money sites break their rules;
+- [x] **G8. An ethics and broader-impact paragraph**: bots on real-money sites break their rules;
   ours is LAN-only, with no real money; the human study was approved. (S)
 - [ ] **G9. Length and form**: 10–14 pages is typical for Access. Make one full language pass for
   short, plain sentences. Add a graphical abstract (Access accepts one). Check that every table
   and figure is referenced in the text, in order. (M)
+
+## New items (2026-12-05)
+
+- [ ] **N1. LBR in the published setting.** LBR that must call through the first two rounds, then
+  only folds, calls, bets pot or goes all-in (as in ReBeL's Table 1), so our number can be set beside
+  DeepStack's, Supremus's and ReBeL's. (S code, M compute)
+- [ ] **N2. DCFR+ in the turn and river solvers** (Zarick et al. 2020: average from iteration 100 with
+  linear weights). Compare iterations to reach the same exploitability. (S)
+- [ ] **N3. An attacker with odd bet sizes** (0.13 pot, 0.61 pot, min-bets), beside the 0.7x/1.4x
+  sizer, and an LBR whose sizes differ from the strategy's. (S)
 
 ## Part H. Submission (P0, last)
 
 - [ ] **H1. Duplicate-submission check.** IEEE Access does not accept a paper under review
   elsewhere. Do not submit the ICGA version at the same time. An arXiv preprint is allowed: post
   it, and say so in the cover letter. (S)
-- [ ] **H2. Article processing charge.** IEEE Access charges an APC (about US$2,000; check the
+- [ ] **H2. Article processing charge.** IEEE Access charges an APC (US$2,160 in 2026; check the
   current amount and whether VIT has an agreement or a waiver). Decide this before submitting.
   (S)
 - [ ] **H3. Go through IEEE Access's own submission checklist** line by line (template, author
   details, photo, ORCID, keywords in alphabetical order, funding, conflict of interest,
   data availability, AI disclosure). (S)
-- [ ] **H4. Similarity check.** Run iThenticate or VIT's tool, and also compare against our own
+- [ ] **H4. Similarity check.** Turnitin on 2026-11-02: 4% similarity, no source above 1%;
+  7 "missing quotation" passages still to check in the online report; repeat on the final version. Run iThenticate or VIT's tool, and also compare against our own
   arXiv and report versions. (S)
 - [ ] **H5. Cover letter**: the contribution in 3 sentences, why Access, the preprint link and
   suggested reviewers (no conflicts). (S)
