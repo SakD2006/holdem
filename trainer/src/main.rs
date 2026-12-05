@@ -7,7 +7,7 @@
 //!                       [--river strength|ochs] [--base FILE (keep its flop and turn)]
 //!   trainer holdem --abstraction runs/abstraction-50.bin --iterations 1000000 [--points 6]
 //!                  [--deals 20000] [--lbr-deals 5000] [--seed 1] [--threads N] [--table-bits 21]
-//!                  [--epoch 100000] [--save runs/blueprint.bin]
+//!                  [--epoch 100000] [--tree shallow|deep] [--save runs/blueprint.bin]
 //!   trainer lbr --abstraction runs/abstraction-50.bin --blueprint runs/blueprint.bin [--deals 50000]
 //!               [--by-street yes] [--resolve-river 200] [--resolve-turn 200]
 //!
@@ -28,7 +28,7 @@ use holdem_trainer::game::Game;
 use holdem_trainer::games::{Kuhn, Leduc};
 use holdem_trainer::holdem::abstraction::{Abstraction, Bucketer, BuildOptions, CategoryBuckets};
 use holdem_trainer::holdem::abstraction::{Method, RiverMethod};
-use holdem_trainer::holdem::game::Holdem;
+use holdem_trainer::holdem::game::{Holdem, Tree};
 use holdem_trainer::holdem::lbr::{local_best_response, per_deal, summarize, LbrOptions};
 use holdem_trainer::holdem::play::{duel, CallingStation, TableAgent};
 use holdem_trainer::solver::best_response::{expected_values, exploitability};
@@ -175,8 +175,12 @@ fn train_holdem(options: &HashMap<String, String>) -> Result<(), String> {
     let threads = number(options, "threads", cores)? as usize;
     let table_bits = number(options, "table-bits", 21)? as u32;
     let epoch = number(options, "epoch", 100_000)?;
-    let mut solver = ParallelMccfr::new(Holdem::new(buckets.clone()), table_bits, threads, epoch, seed);
-    let game = Holdem::new(buckets);
+    let tree_name = options.get("tree").map(String::as_str).unwrap_or("shallow");
+    let tree = Tree::by_name(tree_name).ok_or(format!("unknown tree {tree_name}: use shallow or deep"))?;
+    eprintln!("tree {}: {} big blinds deep", tree.name, tree.stack / 100);
+    let mut solver =
+        ParallelMccfr::new(Holdem::with_tree(buckets.clone(), tree), table_bits, threads, epoch, seed);
+    let game = Holdem::with_tree(buckets, tree);
     eprintln!(
         "{threads} threads; table of {} information sets ({:.1} GB); discount every {epoch} iterations",
         solver.table().capacity(),
@@ -211,7 +215,7 @@ fn train_holdem(options: &HashMap<String, String>) -> Result<(), String> {
         );
     }
     if let Some(path) = options.get("save") {
-        let written = solver.table().save_strategy(Path::new(path)).map_err(io)?;
+        let written = solver.table().save_strategy(Path::new(path), tree.id).map_err(io)?;
         eprintln!("{written} information sets written to {path}");
     }
     Ok(())
@@ -226,14 +230,23 @@ fn load_buckets(options: &HashMap<String, String>) -> Result<Arc<dyn Bucketer>, 
     })
 }
 
+/// The game a blueprint was trained on: its abstraction and its tree.
+fn game_for(options: &HashMap<String, String>, blueprint: &Blueprint) -> Result<Holdem, String> {
+    let tree = Tree::by_id(blueprint.tree()).ok_or(format!("the blueprint is for unknown tree {}", blueprint.tree()))?;
+    Ok(Holdem::with_tree(load_buckets(options)?, tree))
+}
+
 /// Plays two saved strategies against each other on duplicate deals.
 fn duel_blueprints(options: &HashMap<String, String>) -> Result<(), String> {
-    let game = Holdem::new(load_buckets(options)?);
     let read = |name: &str| -> Result<Blueprint, String> {
         let path = options.get(name).ok_or(format!("--{name} is required"))?;
         Blueprint::load(Path::new(path)).map_err(|e| format!("could not read {path}: {e}"))
     };
     let (a, b) = (read("a")?, read("b")?);
+    if a.tree() != b.tree() {
+        return Err("the two blueprints are for different trees".to_string());
+    }
+    let game = game_for(options, &a)?;
     let deals = number(options, "deals", 100_000)?;
     let result = duel(&game, &TableAgent(&a), &TableAgent(&b), deals, number(options, "seed", 1)?);
     println!(
@@ -245,9 +258,9 @@ fn duel_blueprints(options: &HashMap<String, String>) -> Result<(), String> {
 
 /// Measures a saved strategy with local best response.
 fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
-    let game = Holdem::new(load_buckets(options)?);
     let path = options.get("blueprint").ok_or("--blueprint is required")?;
     let blueprint = Blueprint::load(Path::new(path)).map_err(|e| format!("could not read {path}: {e}"))?;
+    let game = game_for(options, &blueprint)?;
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
     let mut lbr_options = LbrOptions::new(
         number(options, "deals", 50_000)?,
