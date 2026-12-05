@@ -1,7 +1,9 @@
 #!/bin/sh
 # S7: a 200 big blind blueprint on the deep tree (opens to 2, 2.5, 3 and 4 bb; 3-bets of 1 and 1.5
-# pots), the 200-bucket abstraction, then LBR by street with river re-solving. The deep tree has more
-# information sets than the shallow one, hence the larger table (2^24 slots, about 2.1 GB).
+# pots), the 200-bucket abstraction, then LBR by street with river re-solving. The deep tree has about
+# 9.0 million information sets (measured: 8.98M after 16M iterations; the shallow tree has 3.08M),
+# so the table has 2^24 slots (about 2.1 GB, 54% full). About 86,000 iterations a second on 12
+# cores at this table size: 60 million take about 12 minutes.
 set -e
 cd "$(dirname "$0")/../../../trainer"
 cargo run --release -- holdem --abstraction runs/abstraction-h200.bin --tree deep \
