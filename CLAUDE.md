@@ -72,6 +72,7 @@ SLF4J + Logback.
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 50000 --bots blueprint,adaptive --abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin"   # Expert (trained) bot
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.LbrMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --bot blueprint-adaptive --model caller --deals 20000"   # LBR against the playing bot (Java)
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.DecisionTimeMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --hands 60 --turn 100"   # Expert bot's decision time by street, and memory
+./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.SlumbotMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp-h200-60000000.bin --hands 1000 --log trainer/runs/slumbot.jsonl"   # match against Slumbot (internet; ask the user first)
 (cd trainer && cargo test --release)                             # trainer: solvers checked on Kuhn and Leduc poker
 python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every solver, CSV + chart in trainer/runs/
 (cd trainer && cargo run --release -- abstraction --out runs/abstraction-h200.bin --buckets 200)   # card buckets (histogram k-means), ~4 min
@@ -151,6 +152,14 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
   solve runs its 48 river cards through `Parallel`, which the server backs with `TurnSearchThreads`.
   Turn search is safe re-solving (Maxmargin) unless `blueprint.turn.safe=false`. On searched streets
   an opponent's off-tree bet is solved at its real size (`AbstractHand.withExtra`, `Search.exactSizes`).
+- Slumbot (`SlumbotMain`, `SlumbotMatch`, `SlumbotHand` in `poker-ai` arena) plays the Expert bot against
+  slumbot.com's public API (https://slumbot.com/slumbot/api: `new_hand`, `act`, `login`; 200 bb deep;
+  `bN` means a street total of N). It sends traffic to an outside server: never start it without the
+  user's go-ahead. `SlumbotHand` turns Slumbot's action string into our server messages, so the bot is
+  fed through its usual `TableObserver`. `EngineSlumbot` (test sources) is a stand-in server refereed by
+  our engine; `SlumbotEngineTest` checks the client against the engine over thousands of random hands.
+  Every hand is appended to a JSON-lines log. The blueprint is 100 bb deep; until S7, results are for a
+  strategy playing deeper than it learned.
 - A bot's memory of opponents (`OpponentBook`, inside its `TableObserver`) may hold only what the
   whole table saw. Hole cards go in only from a `Showdown` message. Never feed it from `HandRecord`,
   the database or the engine.

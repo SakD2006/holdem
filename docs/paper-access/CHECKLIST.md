@@ -102,12 +102,17 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
 - [ ] **B1. Ask the user for permission** before any traffic to the Slumbot server; record the
   approval in this file. Read its terms of use and rate limits first. (S)
 - B2, B3 (deeper stacks and a 200 bb blueprint) moved to S7.
-- [ ] **B4. Translate Slumbot's bets that are off our tree.** Reuse the pseudo-harmonic mapping
+- [x] **B4. Translate Slumbot's bets that are off our tree.** Reuse the pseudo-harmonic mapping
   (`ActionTranslator`). Add a test with Slumbot's real action strings. (S)
-- [ ] **B5. Write a Slumbot client** in Java (`poker-bot-client` or a new tool under `poker-ai`'s
+- [x] **B5. Write a Slumbot client** in Java (`poker-bot-client` or a new tool under `poker-ai`'s
   arena): log in, play hands, and parse the action strings. Log every hand to a file for
   re-scoring. It must go through the same `Observation` path as the server bots, so the bot sees
   only public information. (M)
+  Done 2026-12-05 (not yet run against the real server): `SlumbotMain`/`SlumbotMatch`/`SlumbotHand` in
+  `poker-ai` arena, API taken from slumbot.com's own documentation and sample client. Slumbot's bets
+  reach the bot as ordinary actions, so its existing translation (and exact sizes on searched streets)
+  covers B4. Checked offline against our engine over 3,000 random hands (`SlumbotEngineTest`), and with
+  the real Expert bot for 200 hands. Script: `docs/paper-access/experiments/slumbot.sh`.
 - [ ] **B6. Variance reduction with AIVAT** (Burch et al., 2018). It is the accepted way to
   report agent-vs-agent and agent-vs-human results in poker. Without it, 100,000 hands still
   leave intervals of many mbb/hand. Implement it over our own strategy's values, validate it on
