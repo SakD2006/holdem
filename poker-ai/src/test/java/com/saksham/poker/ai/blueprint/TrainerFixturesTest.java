@@ -56,10 +56,19 @@ class TrainerFixturesTest {
 
     @Test
     void every_betting_state_matches() throws IOException {
-        List<String[]> states = lines("state");
+        bettingStatesMatch("state", GameTree.SHALLOW);
+    }
+
+    @Test
+    void every_betting_state_on_the_deep_tree_matches() throws IOException {
+        bettingStatesMatch("deepstate", GameTree.DEEP);
+    }
+
+    private void bettingStatesMatch(String kind, GameTree tree) throws IOException {
+        List<String[]> states = lines(kind);
         assertThat(states).hasSizeGreaterThan(1000);
         for (String[] f : states) {
-            AbstractHand hand = AbstractHand.start();
+            AbstractHand hand = AbstractHand.start(tree);
             for (int action : ints(f[1])) {
                 hand = hand.apply(action);
             }

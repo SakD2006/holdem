@@ -298,11 +298,12 @@ public class BlueprintStrategy extends BotStrategy {
          */
         static Replay of(Observation seen, CardBuckets abstraction, BlueprintTable table, double temper,
                 java.util.function.Function<Replay, TurnSolver.Solution> turns, boolean exactTurn, boolean exactRiver) {
-            Replay first = build(seen, abstraction, table, temper, null, AbstractHand.start(), exactTurn, exactRiver);
+            Replay first = build(seen, abstraction, table, temper, null, AbstractHand.start(table.tree()), exactTurn,
+                    exactRiver);
             if (first == null || (turns == null && first.offTree.isEmpty())) {
                 return first;
             }
-            AbstractHand start = AbstractHand.start();
+            AbstractHand start = AbstractHand.start(table.tree());
             for (int i = 0; i < first.offTree.size(); i++) {
                 start = start.withExtra(first.offTree.get(i), first.offTreeTo.get(i));
             }

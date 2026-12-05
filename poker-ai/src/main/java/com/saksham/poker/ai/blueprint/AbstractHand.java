@@ -3,11 +3,12 @@ package com.saksham.poker.ai.blueprint;
 import java.util.Arrays;
 
 /**
- * The betting of one hand in the blueprint's game (`trainer/src/holdem/game.rs`): heads-up, both
- * players starting with 100 big blinds (10,000 chips, blinds 50 and 100), player 0 the small blind
- * and button. The first bet or raise of a street may be half the pot, the pot or twice the pot;
- * the next two raises are pot-sized; all-in is always allowed; after three raises a player may only
- * fold, call or move all-in. "Pot" means the pot after calling.
+ * The betting of one hand in the blueprint's game (`trainer/src/holdem/game.rs`): heads-up, blinds
+ * 50 and 100, player 0 the small blind and button, with the stacks and bet sizes of a
+ * {@link GameTree}. On {@link GameTree#SHALLOW} both players start with 100 big blinds; the first bet
+ * or raise of a street may be half the pot, the pot or twice the pot; the next two raises are
+ * pot-sized; all-in is always allowed; after three raises a player may only fold, call or move
+ * all-in. "Pot" means the pot after calling.
  *
  * <p>Immutable: {@link #apply} returns a new hand. Cards are not part of it; the information-set
  * key takes the player's bucket as an argument.
@@ -17,24 +18,23 @@ import java.util.Arrays;
  */
 public final class AbstractHand {
 
-    public static final int STACK = 10_000;
     public static final int SMALL_BLIND = 50;
     public static final int BIG_BLIND = 100;
 
     public static final int FOLD = 0;
     public static final int CALL = 1;
     public static final int ALL_IN = 2;
-    /** {@code RAISE + i} raises by {@code SIZES[level][i]} of the pot. */
+    /** {@code RAISE + i} raises by the tree's {@code i}-th size of the pot at this level. */
     public static final int RAISE = 3;
 
-    /** A raise to a size added with {@link #withExtra}, where there is one. */
-    public static final int EXTRA = 6;
+    /** A raise to a size added with {@link #withExtra}, where there is one; above every tree's raises. */
+    public static final int EXTRA = 15;
 
-    private static final double[][] SIZES = {{0.5, 1.0, 2.0}, {1.0}, {1.0}};
     private static final long[] NONE = {};
     public static final int SHOWDOWN = 4;
     private static final int STREET_MARK = 255;
 
+    private final GameTree tree;
     private int street;
     private final long[] committed = new long[2];
     private final long[] streetBet = new long[2];
@@ -48,23 +48,30 @@ public final class AbstractHand {
     private long[] extraAt = NONE;
     private long[] extraTo = NONE;
 
-    private AbstractHand() {
+    private AbstractHand(GameTree tree) {
+        this.tree = tree;
     }
 
-    /** A new hand with the blinds posted. */
+    /** A new hand on the {@link GameTree#SHALLOW} tree, with the blinds posted. */
     public static AbstractHand start() {
-        AbstractHand h = new AbstractHand();
+        return start(GameTree.SHALLOW);
+    }
+
+    /** A new hand on {@code tree}, with the blinds posted. */
+    public static AbstractHand start(GameTree tree) {
+        AbstractHand h = new AbstractHand(tree);
         h.committed[0] = SMALL_BLIND;
         h.committed[1] = BIG_BLIND;
         h.streetBet[0] = SMALL_BLIND;
         h.streetBet[1] = BIG_BLIND;
         h.lastRaise = BIG_BLIND;
-        h.pathHash = 0xCBF2_9CE4_8422_2325L;
+        // The shallow tree keeps the hash its blueprints were trained with; others start apart.
+        h.pathHash = 0xCBF2_9CE4_8422_2325L ^ tree.id() * 0x9E37_79B9_7F4A_7C15L;
         return h;
     }
 
     private AbstractHand copy() {
-        AbstractHand h = new AbstractHand();
+        AbstractHand h = new AbstractHand(tree);
         h.street = street;
         System.arraycopy(committed, 0, h.committed, 0, 2);
         System.arraycopy(streetBet, 0, h.streetBet, 0, 2);
@@ -106,6 +113,11 @@ public final class AbstractHand {
         return -1;
     }
 
+    /** The tree this hand is played on. */
+    public GameTree tree() {
+        return tree;
+    }
+
     /** 0 preflop, 1 flop, 2 turn, 3 river, {@link #SHOWDOWN} at the end without a fold. */
     public int street() {
         return street;
@@ -143,7 +155,7 @@ public final class AbstractHand {
     }
 
     private long behind(int player) {
-        return STACK - committed[player];
+        return tree.stack() - committed[player];
     }
 
     /**
@@ -160,10 +172,11 @@ public final class AbstractHand {
             long to = extraHere();
             return to > streetBet[1 - me] && to < allIn ? to : -1;
         }
-        if (raises >= SIZES.length || action - RAISE >= SIZES[raises].length) {
+        double[][] sizes = tree.sizes(street);
+        if (raises >= sizes.length || action - RAISE >= sizes[raises].length) {
             return -1;
         }
-        double fraction = SIZES[raises][action - RAISE];
+        double fraction = sizes[raises][action - RAISE];
         long increase = Math.max(Math.max(Math.round(fraction * (double) (pot() + toCall(me))), lastRaise), BIG_BLIND);
         long to = streetBet[1 - me] + increase;
         return to < allIn ? to : -1;
@@ -181,8 +194,9 @@ public final class AbstractHand {
         if (behind(me) > toCall(me) && behind(1 - me) > 0) {
             long previous = 0;
             long extra = raiseTo(EXTRA);
-            if (raises < SIZES.length) {
-                for (int i = 0; i < SIZES[raises].length; i++) {
+            double[][] sizes = tree.sizes(street);
+            if (raises < sizes.length) {
+                for (int i = 0; i < sizes[raises].length; i++) {
                     long to = raiseTo(RAISE + i);
                     if (extra > previous && extra < to) {
                         out[n++] = EXTRA;

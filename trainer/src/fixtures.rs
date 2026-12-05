@@ -13,6 +13,7 @@
 //! turnprobs node(a1,a2,...) combo p0-bits,p1-bits,...
 //! safeturn exploitability-bits          (the same turn, solved safely for player 0)
 //! safeprobs node(a1,a2,...) combo p0-bits,p1-bits,...
+//! deepstate ...                         (as `state`, on the deep tree: 200 big blinds)
 //! ```
 //!
 //! Cards are 0..52 (rank × 4 + suit). Floating-point values are written as their exact bits in
@@ -28,7 +29,7 @@ use crate::game::{Action, Game, Turn};
 use crate::holdem::abstraction::{all_combos, deal, preflop_class, river_strength, CategoryBuckets};
 use crate::holdem::canon;
 use crate::holdem::eval::Card;
-use crate::holdem::game::{Holdem, HoldemState, CALL, FOLD};
+use crate::holdem::game::{Holdem, HoldemState, CALL, DEEP, FOLD};
 use crate::holdem::resolve;
 use crate::holdem::turn;
 use crate::rng::Rng;
@@ -75,7 +76,7 @@ pub fn fixtures(seed: u64) -> String {
         let mut state = start;
         let mut taken: Vec<Action> = Vec::new();
         while let Turn::Player(player) = game.turn(&state) {
-            write_state(&mut out, &game, &state, player, &taken);
+            write_state(&mut out, "state", &game, &state, player, &taken);
             let legal = game.legal_actions(&state);
             let action = legal[(rng.next_u64() % legal.len() as u64) as usize];
             taken.push(action);
@@ -223,6 +224,21 @@ pub fn fixtures(seed: u64) -> String {
             }
         }
     }
+
+    // Random betting on the deep tree, last so that every line above is unchanged.
+    let deep = Holdem::with_tree(Arc::new(CategoryBuckets), DEEP);
+    let start = deep.deal([[48, 49], [50, 51]], &[0, 5, 10, 15, 20]);
+    for _ in 0..400 {
+        let mut state = start;
+        let mut taken: Vec<Action> = Vec::new();
+        while let Turn::Player(player) = deep.turn(&state) {
+            write_state(&mut out, "deepstate", &deep, &state, player, &taken);
+            let legal = deep.legal_actions(&state);
+            let action = legal[(rng.next_u64() % legal.len() as u64) as usize];
+            taken.push(action);
+            state = deep.apply(&state, action);
+        }
+    }
     out
 }
 
@@ -239,7 +255,7 @@ impl crate::solver::Policy for Calling {
     }
 }
 
-fn write_state(out: &mut String, game: &Holdem, state: &HoldemState, player: usize, taken: &[Action]) {
+fn write_state(out: &mut String, kind: &str, game: &Holdem, state: &HoldemState, player: usize, taken: &[Action]) {
     let legal = game.legal_actions(state);
     let raise_to: Vec<u32> = legal
         .iter()
@@ -247,7 +263,8 @@ fn write_state(out: &mut String, game: &Holdem, state: &HoldemState, player: usi
         .collect();
     writeln!(
         out,
-        "state {} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {}",
+        kind,
         list(taken),
         state.street(),
         player,

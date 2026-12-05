@@ -77,6 +77,7 @@ SLF4J + Logback.
 python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every solver, CSV + chart in trainer/runs/
 (cd trainer && cargo run --release -- abstraction --out runs/abstraction-h200.bin --buckets 200)   # card buckets (histogram k-means), ~4 min
 (cd trainer && cargo run --release -- holdem --abstraction runs/abstraction-50.bin --iterations 20000000 --save runs/bp.bin)
+(cd trainer && cargo run --release -- holdem --abstraction runs/abstraction-h200.bin --tree deep --iterations 60000000 --table-bits 24 --save runs/bp-deep.bin)   # 200 bb blueprint (S7)
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-50.bin --blueprint runs/bp.bin)   # strength: LBR, lower is better
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200)   # with river re-solving
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200 --resolve-turn 100 --per-deal runs/x.txt)   # with turn search too; compare runs deal by deal with py/paired.py
@@ -158,8 +159,14 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
   user's go-ahead. `SlumbotHand` turns Slumbot's action string into our server messages, so the bot is
   fed through its usual `TableObserver`. `EngineSlumbot` (test sources) is a stand-in server refereed by
   our engine; `SlumbotEngineTest` checks the client against the engine over thousands of random hands.
-  Every hand is appended to a JSON-lines log. The blueprint is 100 bb deep; until S7, results are for a
-  strategy playing deeper than it learned.
+  Every hand is appended to a JSON-lines log. Play it with a deep-tree blueprint: a shallow one plays
+  Slumbot's 200 bb with a 100 bb strategy.
+- Game trees: `trainer/src/holdem/game.rs` (`Tree`: `SHALLOW` 100 bb, the tree of every older blueprint;
+  `DEEP` 200 bb with opens to 2, 2.5, 3 and 4 bb and 3-bets of 1 or 1.5 pots) and its Java twin
+  `GameTree`. `trainer holdem --tree deep` trains on the deep tree; blueprint files (`HOLDEMB2`) record
+  their tree and the Java bot starts from it (`AbstractHand.start(tree)`); old `HOLDEMBP` files load as
+  shallow. A table slot holds at most 7 actions (`MAX_ACTIONS`); `AbstractHand.EXTRA` (15) is above
+  every tree's raises. Deep-tree fixtures are the `deepstate` lines of `blueprint-fixtures.txt`.
 - A bot's memory of opponents (`OpponentBook`, inside its `TableObserver`) may hold only what the
   whole table saw. Hole cards go in only from a `Showdown` message. Never feed it from `HandRecord`,
   the database or the engine.

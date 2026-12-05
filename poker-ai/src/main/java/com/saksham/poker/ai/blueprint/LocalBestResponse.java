@@ -147,7 +147,7 @@ public final class LocalBestResponse {
         replay.hole = holes[bot];
         replay.board = board;
         replay.ranges = ranges;
-        AbstractHand state = AbstractHand.start();
+        AbstractHand state = AbstractHand.start(strategy.table().tree());
         int street = -1;
         WinTable wins = null;
         while (!state.terminal()) {

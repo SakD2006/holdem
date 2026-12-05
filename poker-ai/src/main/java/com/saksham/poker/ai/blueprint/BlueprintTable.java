@@ -13,23 +13,31 @@ import java.nio.charset.StandardCharsets;
  */
 public final class BlueprintTable {
 
-    /** Strategy sums kept per information set. */
-    static final int WIDTH = 6;
-
     private final long[] keys;
     private final float[] sums;
+    /** Strategy sums per information set, as the file has them. */
+    private final int width;
+    private final GameTree tree;
     private final int mask;
     private final int size;
 
-    private BlueprintTable(long[] keys, float[] sums, int size) {
+    private BlueprintTable(long[] keys, float[] sums, int width, GameTree tree, int size) {
         this.keys = keys;
         this.sums = sums;
+        this.width = width;
+        this.tree = tree;
         this.mask = keys.length - 1;
         this.size = size;
     }
 
+    /** The game tree the strategy was trained on. */
+    public GameTree tree() {
+        return tree;
+    }
+
     /**
-     * Reads a file written by {@code trainer holdem --save}.
+     * Reads a file written by {@code trainer holdem --save}: {@code HOLDEMB2} files name their tree and
+     * the sums per entry; older {@code HOLDEMBP} files are the shallow tree with six.
      *
      * @throws IllegalArgumentException if the bytes are not such a file
      */
@@ -37,16 +45,28 @@ public final class BlueprintTable {
         ByteBuffer in = bytes.duplicate().order(ByteOrder.LITTLE_ENDIAN);
         byte[] magic = new byte[8];
         in.get(magic);
-        if (!new String(magic, StandardCharsets.US_ASCII).equals("HOLDEMBP")) {
-            throw new IllegalArgumentException("Not a blueprint file: it does not start with HOLDEMBP.");
+        String kind = new String(magic, StandardCharsets.US_ASCII);
+        GameTree tree;
+        int width;
+        if (kind.equals("HOLDEMB2")) {
+            tree = GameTree.byId(in.getInt());
+            width = in.getInt();
+        } else if (kind.equals("HOLDEMBP")) {
+            tree = GameTree.SHALLOW;
+            width = 6;
+        } else {
+            throw new IllegalArgumentException("Not a blueprint file: it does not start with HOLDEMB2 or HOLDEMBP.");
+        }
+        if (width < 1 || width > 16) {
+            throw new IllegalArgumentException("A blueprint file with " + width + " sums per entry.");
         }
         in.getLong(); // the writer's count, a hint only: the entries that follow are what count
-        int entries = in.remaining() / (8 + 4 * WIDTH);
+        int entries = in.remaining() / (8 + 4 * width);
         // A power of two at most three-quarters full: about 130 MB for three million entries.
         int needed = Math.max(16, (int) Math.ceil(entries / 0.75));
         int capacity = Integer.highestOneBit(needed - 1) << 1;
         long[] keys = new long[capacity];
-        float[] sums = new float[capacity * WIDTH];
+        float[] sums = new float[capacity * width];
         int size = 0;
         for (int e = 0; e < entries; e++) {
             long key = in.getLong();
@@ -55,11 +75,11 @@ public final class BlueprintTable {
                 keys[slot] = key;
                 size++;
             }
-            for (int a = 0; a < WIDTH; a++) {
-                sums[slot * WIDTH + a] = in.getFloat();
+            for (int a = 0; a < width; a++) {
+                sums[slot * width + a] = in.getFloat();
             }
         }
-        return new BlueprintTable(keys, sums, size);
+        return new BlueprintTable(keys, sums, width, tree, size);
     }
 
     /** The slot holding {@code key}, or the empty slot where it would go. */
@@ -104,8 +124,8 @@ public final class BlueprintTable {
         }
         double[] out = new double[actions];
         double total = 0;
-        for (int a = 0; a < actions; a++) {
-            out[a] = Math.max(0, sums[slot * WIDTH + a]);
+        for (int a = 0; a < actions && a < width; a++) {
+            out[a] = Math.max(0, sums[slot * width + a]);
             total += out[a];
         }
         for (int a = 0; a < actions; a++) {
