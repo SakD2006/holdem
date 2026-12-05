@@ -89,7 +89,8 @@ evaluation harness. Our contributions are:
 distribution-aware buckets, and linearly weighted external-sampling Monte Carlo counterfactual
 regret minimization (MCCFR) on all cores with a lock-free shared table. It runs at about
 $2\times10^5$ iterations per second on twelve cores, and every component is checked against
-published values.
+published values. A second betting tree plays 200 big blinds, and its blueprint trains in nine
+minutes.
 \item A street-level diagnosis of exploitability. Local best response (LBR)~\cite{lisy2017}
 restricted to one betting round shows that the flop of our strategies is close to sound while
 the river leaks, and that the river leak \emph{grows} with training: the strategy overfits its
@@ -211,7 +212,7 @@ Libratus~\cite{brown2018} & Heads-up & See~\cite{brown2018} & Turn and river, to
 Pluribus~\cite{brown2019} & Six-player & 12\,400 core-hours & Depth-limited & No & $+48\pm25$ against professionals (5 humans, 1 Pluribus)$^b$ \\
 ReBeL~\cite{brown2020} & Heads-up & Up to 128 machines, 8 GPUs each$^c$ & Depth-limited, value net & No & $+45\pm5$ against Slumbot$^a$ \\
 Supremus~\cite{zarick2020} & Heads-up & GPU; 85 million training subgames & Each round, value net & No & $+176\pm44$ against Slumbot$^b$ \\
-Ours & Heads-up, 100 big blinds & 2.4 core-hours, one laptop & Turn and river, to the end & Optional & None yet (Section~\ref{sec:limits}) \\
+Ours & Heads-up, 100 and 200 big blinds & 2.4 core-hours, one laptop & Turn and river, to the end & Optional & None yet (Section~\ref{sec:limits}) \\
 \hline
 \multicolumn{6}{@{}p{0.95\textwidth}}{$^a$\,$\pm$ one standard deviation, as reported
 in~\cite{brown2020}. $^b$\,$\pm$ one standard error. $^c$\,For generating training data.
@@ -298,6 +299,12 @@ allowed; after three raises a player may only fold, call or move all-in. A playe
 when facing a bet. An information set consists of the full betting history and the bucket of
 the player's cards on the current round. Earlier buckets are forgotten (imperfect recall), as in
 Pluribus.
+
+This tree plays 100 big blinds. For play at 200, the depth of Slumbot and of the computer poker
+competitions, a second tree allows opening raises to 2, 2.5, 3 or 4 big blinds before the flop and
+re-raises of an open by the pot or one and a half pots (about three and four times the open); the
+other levels and every later round keep the sizes above. Each tree has its own information sets,
+and a strategy file records which tree it was trained on.
 
 \subsection{Card Abstraction}
 \textbf{Preflop.} The 169 strategically distinct starting hands, which loses nothing.
@@ -875,6 +882,38 @@ iterations; 20\,000 deals (40\,000 hands), seed 1; turn solved with 100 iteratio
 \end{tabular}
 \end{table}
 
+\subsection{A Deeper Game}
+\label{sec:results-deep}
+On the 200-big-blind tree, $6\times10^7$ iterations took 9 minutes on twelve cores and reached
+8.98 million information sets, against 3.08 million at 100 big blinds. Table~\ref{tab:deep} gives
+LBR by betting round with river re-solving, on 100\,000 deals. Every round is within error of the
+100-big-blind strategy: the flop is sound, the re-solved river is too, and the turn is again the
+largest leak. Exploitability after the flop is $395\pm105$~\mbb, against $332\pm58$ at 100 big
+blinds, a difference inside the margins. Doubling the stacks therefore costs no measurable
+strength, and the turn search of Section~\ref{sec:results-turn} addresses the leak that remains.
+
+\begin{table}[t]
+\caption{LBR Winnings (\mbb, 95\% Intervals) at 100 and 200 Big Blinds, by the Round on Which LBR
+May Deviate; River Re-solving With 200 Iterations}
+\label{tab:deep}
+\centering
+\begin{tabular}{lrr}
+\hline
+LBR deviates on & 100 big blinds & 200 big blinds \\
+\hline
+Preflop & -- & $-473\pm113$ \\
+Flop & $-9\pm60$ & $-16\pm88$ \\
+Turn & $190\pm56$ & $181\pm83$ \\
+River (re-solved) & $7\pm64$ & $-40\pm66$ \\
+After the flop & $332\pm58$ & $395\pm105$ \\
+Whole game & -- & $388\pm141$ \\
+\hline
+\multicolumn{3}{p{0.9\columnwidth}}{\footnotesize 200 histogram buckets, $6\times10^7$
+iterations; 200 big blinds: 100\,000 deals, seed 1. LBR loses before the flop because its
+check-down valuation plays that round badly (Section~\ref{sec:evaluation}).}
+\end{tabular}
+\end{table}
+
 \subsection{Compute}
 \label{sec:results-compute}
 Table~\ref{tab:compute} sets the cost of our strongest blueprint beside the published cost of
@@ -1063,13 +1102,15 @@ the blueprint, not its exploitability, which Table~\ref{tab:safety} shows is two
 blueprint's; a restricted Nash response~\cite{johanson2008} on top of the blueprint would give
 a formal bound.
 
-\textbf{No external benchmark or human study yet.} \pending{Matches against Slumbot; a study with
-human players.} Until then, LBR is our only measure of strength, and LBR can rate an agent better
+\textbf{No external benchmark or human study yet.} A first match of 1\,000 hands against Slumbot,
+with the 100-big-blind blueprint at Slumbot's 200 big blinds, gave $-187\pm1118$~\mbb{} (and
+$+319\pm1150$ by Slumbot's own luck-adjusted baseline): far too short to tell the agents apart.
+\pending{A longer match with the 200-big-blind blueprint; a study with human players.} Until then, LBR is our only measure of strength, and LBR can rate an agent better
 than head-to-head play does~\cite{zarick2020}.
 
-\textbf{Stack depth.} We play 100 big blinds deep; the Annual Computer Poker Competition, Slumbot
-and most published agents play 200. Deeper stacks give more room for bets and raises, so our
-results may not carry over.
+\textbf{Stack depth.} Most results here are at 100 big blinds. At 200, the depth of Slumbot and
+most published agents, we have measured the blueprint with river re-solving
+(Section~\ref{sec:results-deep}), but not yet turn search or adaptation.
 
 \textbf{Seeds and settings.} Most results come from one seed, one betting abstraction and one
 card abstraction.
