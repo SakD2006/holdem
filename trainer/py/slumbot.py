@@ -2,9 +2,13 @@
 
     python3 trainer/py/slumbot.py trainer/runs/slumbot-deep.jsonl
 
-Prints hands played, the bot's result and Slumbot's baseline (how much better the bot did than
-Slumbot would have with the same cards in the same seat), each in milli-big-blinds per hand with a
-95% interval, overall and by seat.
+Prints the bot's result, Slumbot's baseline and the luck-adjusted result, each in milli-big-blinds
+per hand with a 95% interval, overall and by seat.
+
+`baseline_winnings` is what Slumbot itself won playing the bot's cards in the bot's seat against
+itself, not a luck-adjusted result: it has the same spread as the bot's winnings and is correlated
+with them (about 0.6 to 0.7 in our logs). Subtracting it, hand by hand, removes part of the luck of
+the cards: winnings - baseline_winnings is the luck-adjusted result.
 """
 import json
 import math
@@ -24,12 +28,16 @@ def summary(chips):
 def main(path):
     hands = [json.loads(line) for line in open(path) if line.strip()]
     won = [h["winnings"] for h in hands]
-    base = [h["answers"][-1]["baseline_winnings"] for h in hands if "baseline_winnings" in h["answers"][-1]]
-    print("raw     ", summary(won))
-    print("baseline", summary(base))
+    paired = [h for h in hands if "baseline_winnings" in h["answers"][-1]]
+    base = [h["answers"][-1]["baseline_winnings"] for h in paired]
+    adjusted = [h["winnings"] - h["answers"][-1]["baseline_winnings"] for h in paired]
+    print("raw          ", summary(won))
+    print("Slumbot alone", summary(base), "(Slumbot's own result with the bot's cards)")
+    print("luck-adjusted", summary(adjusted), "(raw minus Slumbot alone, hand by hand)")
     for pos, name in ((0, "big blind"), (1, "button")):
-        seat = [h["winnings"] for h in hands if h["answers"][-1]["client_pos"] == pos]
-        print(f"  {name:<9}", summary(seat))
+        seat = [h for h in paired if h["answers"][-1]["client_pos"] == pos]
+        print(f"  {name:<9} raw", summary([h["winnings"] for h in seat]),
+              "| adjusted", summary([h["winnings"] - h["answers"][-1]["baseline_winnings"] for h in seat]))
 
 
 if __name__ == "__main__":
