@@ -131,6 +131,13 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   (L: wall clock)
   Done when: there is a table with hands, raw mbb/hand ± 95%, AIVAT mbb/hand ± 95%, plus a
   figure of cumulative winnings with an interval band.
+  2026-12-07: section VII-H "Against Slumbot", Table 10 and Fig. 4 written, numbers pending. The
+  match was cut from 150,000 to 30,000 hands (authors' decision, 2026-12-07: about 775 hands an
+  hour). Instead of AIVAT (needs Slumbot's strategy) the luck adjustment subtracts Slumbot's own
+  result with our cards (`baseline_winnings`, which an earlier draft misread as already
+  adjusted). When the match stops: `python3 trainer/py/slumbot.py LOG --curve
+  docs/paper-access/figures/slumbot.dat`, rebuild the figure, fill every `\pending` on Slumbot
+  (abstract, Table 1, VII-H, Table 10, limitations, conclusion, cover letter).
 - [ ] **B8. Place the results among published Slumbot results** (ReBeL +45 ±5 and Supremus +176 ±44
   mbb/hand are in Table 1; AlphaHoldem's numbers could not be read, its site blocks fetching; check each paper's exact numbers and match length), with compute used. (S)
 
@@ -218,7 +225,8 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 - [ ] **F1. Same rules for every result**: 95% intervals; at least 3 seeds for anything claimed as
   a difference; paired tests where pairing exists; say what the interval is (normal from
   per-hand standard error, or bootstrap). (S, then for each new result)
-- [ ] **F2. One script per table and figure**, kept in git (for example `docs/paper-access/
+- [ ] **F2. One script per table and figure** (2026-12-07: `experiments/README.md` maps every
+  table and figure to its source; six still have no script), kept in git (for example `docs/paper-access/
   experiments/`). It regenerates the numbers and the LaTeX table from raw output. No hand-copied
   numbers. (M)
 - [ ] **F3. Release the strategy and abstraction files** (git ignores them now) on Zenodo with a
@@ -242,7 +250,7 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 - [ ] **G1. Put the headline in the title and the abstract.** The abstract should state the
   exploitability with search, the Slumbot result and the human result, with numbers, in 150–250 words, with no
   abbreviations. (S)
-- [ ] **G2. Related work, extended and sharpened.** Add, and check, each of these:
+- [x] **G2. Related work, extended and sharpened.** Add, and check, each of these:
   - safe and nested subgame solving (Burch et al. 2014; Brown and Sandholm 2017);
   - depth-limited solving (Brown et al. 2018);
   - Deep CFR / DREAM;
@@ -264,6 +272,11 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   can be checked (dblp, Semantic Scholar and AAAI refused automated lookups): data-biased response,
   implicit modelling, continual depth-limited responses, the Slumbot paper (Jackson 2013), Baby
   Tartanian8, and an opponent-modelling survey.
+  2026-12-07: those six added after a web check (AISTATS/PMLR, AAMAS, JAIR, IJCAI, AAAI WS-13-08
+  pages): Johanson and Bowling 2009; Bard et al. 2013; Milec, Kubíček and Lisý, AAMAS 2024 (the
+  authors are Milec, Kubíček, Lisý, not Kovařík); Jackson 2013; Brown and Sandholm 2016; Nashed and
+  Zilberstein 2022. References renumbered in order of first citation (IEEE style), which they were
+  not before.
 - [x] **G3. A positioning table**: each agent with its compute, whether it adapts, whether it
   re-solves, and its result vs Slumbot or humans. (S)
   Done 2026-12-05 (Table 1): Libratus, Pluribus, ReBeL, Supremus and ours.
@@ -314,7 +327,7 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 - [ ] **H4. Similarity check.** Turnitin on 2026-11-02: 4% similarity, no source above 1%;
   7 "missing quotation" passages still to check in the online report; repeat on the final version. Run iThenticate or VIT's tool, and also compare against our own
   arXiv and report versions. (S)
-- [ ] **H5. Cover letter**: the contribution in 3 sentences, why Access, the preprint link and
+- [ ] **H5. Cover letter** (draft in `cover-letter.md`, 2026-12-07; fill its pending items): the contribution in 3 sentences, why Access, the preprint link and
   suggested reviewers (no conflicts). (S)
 - [ ] **H6. Internal review**: the professor and one other reader read the final PDF before
   submission; fix everything they flag. (M: their time)

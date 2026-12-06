@@ -1,6 +1,6 @@
 """Summarize a Slumbot match log (one JSON line per hand, from SlumbotMain).
 
-    python3 trainer/py/slumbot.py trainer/runs/slumbot-deep.jsonl
+    python3 trainer/py/slumbot.py trainer/runs/slumbot-deep.jsonl [--curve figures/slumbot.dat]
 
 Prints the bot's result, Slumbot's baseline and the luck-adjusted result, each in milli-big-blinds
 per hand with a 95% interval, overall and by seat.
@@ -25,8 +25,31 @@ def summary(chips):
     return f"{mean:+.0f} ± {1.96 * sd / math.sqrt(n):.0f} mbb/hand over {n} hands"
 
 
-def main(path):
+def curve(hands, out, step=250):
+    """Running means (mbb/hand) and the 95% half-width of the adjusted one, every `step` hands."""
+    with open(out, "w") as f:
+        f.write("hands raw adjusted margin\n")
+        n = s_raw = s_adj = q_adj = 0
+        for h in hands:
+            last = h["answers"][-1]
+            if "baseline_winnings" not in last:
+                continue
+            raw = h["winnings"] * 10
+            adj = (h["winnings"] - last["baseline_winnings"]) * 10
+            n += 1
+            s_raw += raw
+            s_adj += adj
+            q_adj += adj * adj
+            if n % step == 0 and n >= 1000:
+                mean = s_adj / n
+                sd = math.sqrt(max(0.0, (q_adj - n * mean * mean) / (n - 1)))
+                f.write(f"{n} {s_raw / n:.1f} {mean:.1f} {1.96 * sd / math.sqrt(n):.1f}\n")
+
+
+def main(path, curve_out=None):
     hands = [json.loads(line) for line in open(path) if line.strip()]
+    if curve_out:
+        curve(hands, curve_out)
     won = [h["winnings"] for h in hands]
     paired = [h for h in hands if "baseline_winnings" in h["answers"][-1]]
     base = [h["answers"][-1]["baseline_winnings"] for h in paired]
@@ -41,4 +64,10 @@ def main(path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "trainer/runs/slumbot-deep.jsonl")
+    args = sys.argv[1:]
+    out = None
+    if "--curve" in args:
+        i = args.index("--curve")
+        out = args[i + 1]
+        del args[i:i + 2]
+    main(args[0] if args else "trainer/runs/slumbot-deep.jsonl", out)

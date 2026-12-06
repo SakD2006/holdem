@@ -1,0 +1,34 @@
+# Cover letter (draft for IEEE Access)
+
+Dear Editor,
+
+We submit "Training, Diagnosing and Adapting a Low-Cost No-Limit Hold'em Agent" for consideration
+as a regular article in IEEE Access.
+
+**The contribution in three sentences.** We show that one laptop, with no GPU, trains a heads-up
+No-Limit Hold'em strategy in minutes and, with search on the last two betting rounds, plays
+[PENDING: within / ahead of] the 2018 computer poker champion Slumbot over [PENDING] hands. We
+introduce local best response restricted to one betting round, which shows where a strategy loses
+rather than only how much, and use it to find and fix a leak that grows as the strategy overfits
+its card abstraction. We also measure the cost in exploitability of an opponent-adaptation layer,
+and report a seeding pitfall that silently understates error margins in parallel evaluation.
+
+**Why IEEE Access.** The work is applied and reproducible across computing, games and
+decision-making under uncertainty, the breadth Access serves. Its main message, that strong
+imperfect-information agents and the tools to diagnose them are within reach of groups without
+large computing budgets, suits an open-access, multidisciplinary readership. All code, commands
+and seeds are released as open source.
+
+**Statements.**
+- The manuscript is original, has not been published, and is not under consideration elsewhere.
+  [PENDING: preprint link, if posted.]
+- No human participants took part; the only outside system is Slumbot, played through its public
+  interface.
+- AI-assisted tools were used as described in the Acknowledgment.
+- Funding: [PENDING].
+- Suggested reviewers (optional): [PENDING: 3 to 5 names with no conflict of interest].
+
+Sincerely,
+Santhi Krishnan (corresponding author), on behalf of Saksham Devesh Dubey and Devarsh Devang Uchat
+School of Computer Science and Engineering, Vellore Institute of Technology
+santhikrishnan@vit.ac.in
