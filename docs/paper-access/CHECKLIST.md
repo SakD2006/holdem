@@ -228,7 +228,8 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   a difference; paired tests where pairing exists; say what the interval is (normal from
   per-hand standard error, or bootstrap). (S, then for each new result)
 - [ ] **F2. One script per table and figure** (2026-12-07: `experiments/README.md` maps every
-  table and figure to its source; six still have no script), kept in git (for example `docs/paper-access/
+  table and figure to its source; 2026-12-09: every computed result now has a script; `safe-belief.sh`
+  rerun and matches exactly; the others not rerun yet, and none writes the LaTeX table itself), kept in git (for example `docs/paper-access/
   experiments/`). It regenerates the numbers and the LaTeX table from raw output. No hand-copied
   numbers. (M)
 - [ ] **F3. Release the strategy and abstraction files** (git ignores them now) on Zenodo with a

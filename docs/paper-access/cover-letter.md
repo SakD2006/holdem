@@ -2,22 +2,25 @@
 
 Dear Editor,
 
-We submit "Training, Diagnosing and Adapting a Low-Cost No-Limit Hold'em Agent" for consideration
+We submit "Training, Diagnosing and Adapting a Low-Cost No-Limit Hold'em Agent on a Single Laptop" for consideration
 as a regular article in IEEE Access.
 
-**The contribution in three sentences.** We show that one laptop, with no GPU, trains a heads-up
+**The contribution in four sentences.** We show that one laptop, with no GPU, trains a heads-up
 No-Limit Hold'em strategy in minutes and, with search on the last two betting rounds, plays
-[PENDING: within / ahead of] the 2018 computer poker champion Slumbot over [PENDING] hands. We
-introduce local best response restricted to one betting round, which shows where a strategy loses
-rather than only how much, and use it to find and fix a leak that grows as the strategy overfits
-its card abstraction. We also measure the cost in exploitability of an opponent-adaptation layer,
-and report a seeding pitfall that silently understates error margins in parallel evaluation.
+[PENDING: within / ahead of] the 2018 computer poker champion Slumbot over [PENDING: 30,000] hands.
+We introduce local best response restricted to one betting round, which shows where a strategy
+loses rather than only how much, and use it to find a leak that grows as the strategy overfits its
+card abstraction. Solving the river during play removes that leak and more than halves
+exploitability; solving from the turn as well, with a safe re-solving gadget that costs no
+measurable strength, lowers it further, in about five seconds a decision. We also measure the cost
+in exploitability of an opponent-adaptation layer, and report a seeding pitfall that silently
+understates error margins in parallel evaluation.
 
 **Why IEEE Access.** The work is applied and reproducible across computing, games and
 decision-making under uncertainty, the breadth Access serves. Its main message, that strong
 imperfect-information agents and the tools to diagnose them are within reach of groups without
-large computing budgets, suits an open-access, multidisciplinary readership. All code, commands
-and seeds are released as open source.
+large computing budgets, suits an open-access, multidisciplinary readership. All code is released
+as open source, with a script and seed for every table and figure.
 
 **Statements.**
 - The manuscript is original, has not been published, and is not under consideration elsewhere.
