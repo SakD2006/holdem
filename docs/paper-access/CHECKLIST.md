@@ -288,6 +288,9 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   - learning curves (D5);
   - one picture of a decision: believed vs observed valuation for each action in a real spot.
   (M)
+  2026-12-08: the four figures checked in grayscale at column width (all vector PDF). Fixed: Leduc's
+  Linear CFR and CFR+ looked the same (now marks and dash patterns); LBR-by-street bars now white / mid /
+  dark with single legend swatches; Slumbot thousands separator. Slumbot curve refreshed to 20,399 hands.
 - [x] **G5. Pseudocode** in algorithm boxes for parallel linear MCCFR, river re-solving and one
   adaptive decision. (S)
   Done 2026-10-29: Algorithms 1 (parallel linear MCCFR), 2 (vector turn re-solving, two-pass walk,
@@ -324,6 +327,13 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 - [ ] **H3. Go through IEEE Access's own submission checklist** line by line (template, author
   details, photo, ORCID, keywords in alphabetical order, funding, conflict of interest,
   data availability, AI disclosure). (S)
+  2026-12-08: checked against the 18-item checklist (2025 PDF). Done in the paper: abbreviations defined at first
+  use in the body (mbb, XOR, CPU, PC, AI), AI system cited in the Acknowledgment (`\cite{claude}`), 9 keywords
+  (3–10 allowed), all three biographies, 13 pages (<20). Still needed: submitting author's public ORCID; photos
+  for two biographies (not required by the checklist, but the template has slots); manuscript type
+  "Research Article"; opposed reviewers (optional); grammar check (G9; Paperpal Preflight is offered);
+  references checked for retractions; no funding/conflict/data statements are required by the checklist,
+  but ours are kept.
 - [ ] **H4. Similarity check.** Turnitin on 2026-11-02: 4% similarity, no source above 1%;
   7 "missing quotation" passages still to check in the online report; repeat on the final version. Run iThenticate or VIT's tool, and also compare against our own
   arXiv and report versions. (S)
