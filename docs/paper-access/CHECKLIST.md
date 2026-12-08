@@ -336,7 +336,7 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   (3–10 allowed), all three biographies, 13 pages (<20). Still needed: submitting author's public ORCID; photos
   for two biographies (not required by the checklist, but the template has slots); manuscript type
   "Research Article"; opposed reviewers (optional); grammar check (G9; Paperpal Preflight is offered);
-  references checked for retractions; no funding/conflict/data statements are required by the checklist,
+  references checked for retractions (done 2026-12-08: none; full check with 7 claim fixes in REFERENCES-CHECK.md); no funding/conflict/data statements are required by the checklist,
   but ours are kept.
 - [ ] **H4. Similarity check.** Turnitin on 2026-11-02: 4% similarity, no source above 1%;
   7 "missing quotation" passages still to check in the online report; repeat on the final version. Run iThenticate or VIT's tool, and also compare against our own

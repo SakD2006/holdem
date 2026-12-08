@@ -72,8 +72,9 @@ local best response, Monte Carlo methods, opponent modeling, poker, Texas Hold'e
 \PARstart{P}{oker} has been a benchmark for decision making under uncertainty for decades. Two
 players see different information, chance deals the cards, and success depends on hiding one's
 own strength as much as on judging the opponent's. Agents such as Libratus and Pluribus now beat
-top professionals at No-Limit Texas Hold'em (NLHE) by computing an approximate Nash
-equilibrium~\cite{brown2018,brown2019}. They are expensive to build and do not change their
+top professionals at No-Limit Texas Hold'em (NLHE) with strategies computed by self-play: an
+approximate Nash equilibrium for Libratus in the two-player game~\cite{brown2018}, and for
+six-player Pluribus a strategy with no equilibrium guarantee~\cite{brown2019}. They are expensive to build and do not change their
 play for the person in front of them: against a player who folds too often, an equilibrium
 strategy collects only what that player's mistakes happen to give away.
 
@@ -95,7 +96,7 @@ minutes.
 \item A street-level diagnosis of exploitability. Local best response (LBR)~\cite{lisy2017}
 restricted to one betting round shows that our strategies play the flop close to soundly while
 the river leaks, and that the river leak \emph{grows} with training: the strategy overfits its
-card abstraction~\cite{waugh2009,johanson2013} even as it keeps beating less-trained versions
+card abstraction~\cite{johanson2011} even as it keeps beating less-trained versions
 of itself. Richer river buckets that describe a hand by its strength against clusters of
 opponent hands do not reduce the leak.
 \item Re-solving during play. Solving the river subgame for every hand of both ranges removes
@@ -140,7 +141,7 @@ sampling adds~\cite{schmid2019}; Pluribus trained its blueprint with a linearly
 weighted, externally sampled variant~\cite{brown2019}. Deep CFR and DREAM replace the tables of
 regrets with neural networks trained on sampled regrets, which removes the need for card
 buckets~\cite{brown2019deep,steinberger2020}. Large tabular blueprints without search won the
-Annual Computer Poker Competition, among them Baby Tartanian8 in 2016~\cite{brown2016baby} and
+Annual Computer Poker Competition, among them Baby Tartanian8 (total bankroll, 2016)~\cite{brown2016baby} and
 Slumbot~\cite{jackson2013} in 2018.
 
 \subsection{Search During Play}
@@ -169,7 +170,7 @@ can be merged without loss~\cite{waugh2013}. Distribution-aware abstractions gro
 their distribution of future strength rather than its mean~\cite{johanson2013}. Solving a finer
 abstraction does not always reduce exploitability in the real game~\cite{waugh2009}, and a
 strategy can grow more exploitable in the real game while it converges in its
-abstraction~\cite{johanson2013}. We observe the latter and locate it by betting round.
+abstraction~\cite{johanson2011}. We observe the latter and locate it by betting round.
 
 \subsection{Measuring Strength}
 Exact exploitability can be computed only for small games. Local best response~\cite{lisy2017}
@@ -195,7 +196,10 @@ Exploitation carries risk, since a fitted strategy can itself be exploited. Rest
 response bounds that risk by mixing a model with an equilibrium~\cite{johanson2008};
 data-biased response trusts each part of the model only as far as the observations behind
 it~\cite{johanson2009}; and safe
-exploitation bounds the loss relative to the game value~\cite{ganzfried2011,ganzfried2015}.
+exploitation bounds the loss relative to the game value~\cite{ganzfried2015}. Closest to our
+adaptation layer, deviation-based best response combines a precomputed equilibrium with observed
+action frequencies and plays a best response to the result~\cite{ganzfried2011}, without such
+a bound.
 Continual depth-limited responses carry such counter-strategies into agents that search with a
 depth limit~\cite{milec2024}. Our
 adaptation layer, like data-biased response, trusts the model only where it has seen enough
@@ -324,8 +328,10 @@ and a strategy file records which tree it was trained on.
 \textbf{Preflop.} The 169 strategically distinct starting hands; this loses nothing.
 
 \textbf{Canonical deals.} A deal is renamed to the smallest of its 24 suit permutations, giving
-1\,286\,792 distinct flops and 13\,960\,050 distinct turns, the published
-counts~\cite{waugh2013}.
+1\,286\,792 distinct flops, the published count~\cite{waugh2013}, and 13\,960\,050 distinct
+turns. Our turn count treats the four board cards as one set; Waugh's table, which keeps the turn card
+apart from the flop, gives 55\,190\,538~\cite{waugh2013}. We checked both numbers by counting
+over suit permutations (Burnside's lemma).
 
 \textbf{Flop and turn.} For every canonical deal we compute a histogram of the hand's river
 strength over the cards still to come: on the turn every river card is tried, on the flop 96
@@ -713,14 +719,15 @@ Quantity & Ours & Published \\
 Five-card hands per category & match & standard \\
 Seven-card hands per category & match & standard \\
 Canonical flops & 1\,286\,792 & 1\,286\,792~\cite{waugh2013} \\
-Canonical turns & 13\,960\,050 & 13\,960\,050~\cite{waugh2013} \\
+Canonical turns (board as one set) & 13\,960\,050 & 13\,960\,050$^\dagger$ \\
 Kuhn, uniform play: exploitability & 0.458333 & 0.458333 \\
 Leduc, uniform play: exploitability & 2.373611 & 2.373611 \\
 Kuhn: first player's value & $-0.05556$ & $-1/18$ \\
 Leduc: first player's value & $-0.0856$ & $-0.0856$ \\
 \hline
 \multicolumn{3}{p{0.92\columnwidth}}{\footnotesize Hand counts: all 2\,598\,960 five-card and
-133\,784\,560 seven-card hands. Uniform-play values are half of OpenSpiel's NashConv.}
+133\,784\,560 seven-card hands. $^\dagger$\,Counted over suit permutations (Burnside's lemma);
+Waugh~\cite{waugh2013} counts turns with the turn card kept apart (55\,190\,538). Uniform-play values are half of OpenSpiel's NashConv~\cite{lanctot2019}.}
 \end{tabular}
 \end{table}
 
@@ -771,7 +778,7 @@ $18.5\pm3.6$ and $13.5\pm3.6~\bbh$ (two seeds) and a 200\,000 one by $68.1\pm5.0
 sharpens play within the river buckets, and an opponent with exact cards punishes the
 distinctions those buckets cannot draw: a river bucket measures strength against a random hand,
 which says little about strength against the narrow range an opponent holds after three rounds
-of betting. This matches the overfitting described in~\cite{johanson2013} and locates it.
+of betting. This matches the overfitting described in~\cite{johanson2011} and locates it.
 
 \subsection{Fixing the River}
 Richer buckets were tried first. With opponent cluster hand strength~\cite{johanson2013}, a
@@ -949,15 +956,15 @@ result has the same spread as ours and is correlated with it (correlation
 \pending{0.62}), because both depend on the same cards. Subtracting it hand by hand is a control
 variate: in expectation it is zero, since Slumbot breaks even against itself over the two seats,
 and it removes the part of our result that the cards alone explain. It reduced the variance by
-\pending{20\%}. AIVAT~\cite{burch2018} would remove more, but it needs the strategies of both
-players, and Slumbot's is not public.
+\pending{20\%}. AIVAT~\cite{burch2018} would remove more: it needs only our agent's strategy, not Slumbot's,
+but also a value estimate at each of our decisions and each chance event, which we have not
+built.
 
 \textbf{Result.} Table~\ref{tab:slumbot} and Fig.~\ref{fig:slumbot} give the match.
 \pending{Over 30\,000 hands the agent won $X\pm Y$~\mbb{} after the luck adjustment, and $Z\pm W$
 raw. Interpretation to be written when the match ends: whether the interval excludes zero, and
 how it compares with ReBeL ($+45$, $\pm5$ one standard deviation~\cite{brown2020}) and Supremus
-($+176\pm44$ one standard error, about $\pm86$ at 95\%~\cite{zarick2020}) over their 150\,000
-hands, and AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent.} The match is shorter than theirs, played at about 775 hands an hour over the public
+($+176\pm44$ one standard error, about $\pm86$ at 95\%, over 150\,000 hands~\cite{zarick2020}), and AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent.} The match is shorter than theirs, played at about 775 hands an hour over the public
 interface, mostly spent in turn search. A first match of 1\,000 hands with the 100-big-blind
 blueprint, played at 200 big blinds, gave $-506\pm874$~\mbb{} adjusted ($-187\pm1118$ raw).
 
@@ -1239,7 +1246,9 @@ who helped but is not an author.}
 
 % ============================================================================
 \begin{thebibliography}{00}
-% Checked against Crossref on 2026-10-26 (DOIs added where they exist).
+% Checked against Crossref on 2026-10-26 (DOIs added where they exist); every entry checked
+% again on 2026-12-08 against Crossref, arXiv and OpenAlex, and each claim against the source.
+% Notes: docs/paper-access/REFERENCES-CHECK.md.
 
 \bibitem{brown2018} N. Brown and T. Sandholm, ``Superhuman AI for heads-up no-limit poker:
 Libratus beats top professionals,'' \emph{Science}, vol. 359, no. 6374, pp. 418--424, 2018, doi: 10.1126/science.aao1733.
@@ -1250,13 +1259,9 @@ Libratus beats top professionals,'' \emph{Science}, vol. 359, no. 6374, pp. 418-
 \bibitem{lisy2017} V. Lis\'{y} and M. Bowling, ``Equilibrium approximation quality of current
 no-limit poker bots,'' in \emph{Proc. AAAI Workshop Comput. Poker Imperfect Inf. Games}, 2017, \emph{arXiv:1612.07547}.
 
-\bibitem{waugh2009} K. Waugh, D. Schnizlein, M. Bowling, and D. Szafron, ``Abstraction
-pathologies in extensive games,'' in \emph{Proc. 8th Int. Conf. Auton. Agents Multiagent Syst.
-(AAMAS)}, 2009, pp. 781--788.
-
-\bibitem{johanson2013} M. Johanson, N. Burch, R. Valenzano, and M. Bowling, ``Evaluating
-state-space abstractions in extensive-form games,'' in \emph{Proc. 12th Int. Conf. Auton. Agents
-Multiagent Syst. (AAMAS)}, 2013, pp. 271--278.
+\bibitem{johanson2011} M. Johanson, K. Waugh, M. Bowling, and M. Zinkevich, ``Accelerating best
+response calculation in large extensive games,'' in \emph{Proc. 22nd Int. Joint Conf. Artif.
+Intell. (IJCAI)}, 2011, pp. 258--265.
 
 \bibitem{zinkevich2007} M. Zinkevich, M. Johanson, M. Bowling, and C. Piccione, ``Regret
 minimization in games with incomplete information,'' in \emph{Adv. Neural Inf. Process. Syst.},
@@ -1283,7 +1288,8 @@ form games using baselines,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, vol. 33
 pp. 2157--2164, doi: 10.1609/aaai.v33i01.33012157.
 
 \bibitem{brown2019deep} N. Brown, A. Lerer, S. Gross, and T. Sandholm, ``Deep counterfactual
-regret minimization,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2019, arXiv:1811.00164.
+regret minimization,'' in \emph{Proc. 36th Int. Conf. Mach. Learn. (ICML)}, PMLR vol. 97, 2019,
+pp. 793--802.
 
 \bibitem{steinberger2020} E. Steinberger, A. Lerer, and N. Brown, ``DREAM: Deep regret
 minimization with advantage baselines and model-free learning,'' 2020, \emph{arXiv:2006.10410}.
@@ -1301,7 +1307,8 @@ intelligence in heads-up no-limit poker,'' \emph{Science}, vol. 356, no. 6337, p
 2017, doi: 10.1126/science.aam6960.
 
 \bibitem{brown2018depth} N. Brown, T. Sandholm, and B. Amos, ``Depth-limited solving for
-imperfect-information games,'' 2018, \emph{arXiv:1805.08195}.
+imperfect-information games,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol. 31, 2018,
+pp. 7663--7674.
 
 \bibitem{zarick2020} R. Zarick, B. Pellegrino, N. Brown, and C. Banister, ``Unlocking the
 potential of deep counterfactual value networks,'' 2020, \emph{arXiv:2007.10442}.
@@ -1311,7 +1318,7 @@ learning and search for imperfect-information games,'' in \emph{Adv. Neural Inf.
 vol. 33, 2020, pp. 17057--17069.
 
 \bibitem{schmid2023} M. Schmid \emph{et al.}, ``Student of Games: A unified learning algorithm
-for both perfect and imperfect information games,'' \emph{Sci. Adv.}, vol. 9, no. 46, 2023,
+for both perfect and imperfect information games,'' \emph{Sci. Adv.}, vol. 9, no. 46, Art. no. eadg3256, 2023,
 doi: 10.1126/sciadv.adg3256.
 
 \bibitem{zhao2022} E. Zhao, R. Yan, J. Li, K. Li, and J. Xing, ``AlphaHoldem: High-performance
@@ -1338,13 +1345,22 @@ Int. Joint Conf. Artif. Intell. (IJCAI)}, 2013, pp. 120--128.
 \bibitem{waugh2013} K. Waugh, ``A fast and optimal hand isomorphism algorithm,'' in \emph{Proc.
 AAAI Workshop Comput. Poker Imperfect Inf.}, 2013.
 
+\bibitem{johanson2013} M. Johanson, N. Burch, R. Valenzano, and M. Bowling, ``Evaluating
+state-space abstractions in extensive-form games,'' in \emph{Proc. 12th Int. Conf. Auton. Agents
+Multiagent Syst. (AAMAS)}, 2013, pp. 271--278, doi: 10.65109/iylh7767.
+
+\bibitem{waugh2009} K. Waugh, D. Schnizlein, M. Bowling, and D. Szafron, ``Abstraction
+pathologies in extensive games,'' in \emph{Proc. 8th Int. Conf. Auton. Agents Multiagent Syst.
+(AAMAS)}, 2009, pp. 781--788, doi: 10.65109/umek3334.
+
 \bibitem{timbers2022} F. Timbers \emph{et al.}, ``Approximate exploitability: Learning a best
 response,'' in \emph{Proc. 31st Int. Joint Conf. Artif. Intell. (IJCAI)}, 2022, pp. 3487--3493,
 doi: 10.24963/ijcai.2022/484.
 
 \bibitem{burch2018} N. Burch, M. Schmid, M. Moravcik, D. Morrill, and M. Bowling, ``AIVAT: A new
 variance reduction technique for agent evaluation in imperfect information games,'' in
-\emph{Proc. AAAI Conf. Artif. Intell.}, vol. 32, no. 1, 2018, doi: 10.1609/aaai.v32i1.11481.
+\emph{Proc. AAAI Conf. Artif. Intell.}, vol. 32, no. 1, 2018, pp. 949--956,
+doi: 10.1609/aaai.v32i1.11481.
 
 \bibitem{billings1998} D. Billings, D. Papp, J. Schaeffer, and D. Szafron, ``Opponent modeling
 in poker,'' in \emph{Proc. 15th Nat. Conf. Artif. Intell. (AAAI)}, 1998, pp. 493--499.
@@ -1357,7 +1373,7 @@ in \emph{Proc. 21st Conf. Uncertainty Artif. Intell. (UAI)}, 2005, pp. 550--558.
 
 \bibitem{bard2013} N. Bard, M. Johanson, N. Burch, and M. Bowling, ``Online implicit agent
 modelling,'' in \emph{Proc. Int. Conf. Auton. Agents Multiagent Syst. (AAMAS)}, 2013,
-pp. 255--262.
+pp. 255--262, doi: 10.65109/svvd7775.
 
 \bibitem{nashed2022} S. Nashed and S. Zilberstein, ``A survey of opponent modeling in adversarial
 domains,'' \emph{J. Artif. Intell. Res.}, vol. 73, pp. 277--327, 2022, doi: 10.1613/jair.1.12889.
@@ -1368,24 +1384,27 @@ counter-strategies,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol. 20, 2008, 
 \bibitem{johanson2009} M. Johanson and M. Bowling, ``Data biased robust counter strategies,'' in
 \emph{Proc. Int. Conf. Artif. Intell. Statist. (AISTATS)}, PMLR vol. 5, 2009, pp. 264--271.
 
-\bibitem{ganzfried2011} S. Ganzfried and T. Sandholm, ``Game theory-based opponent modeling in
-large imperfect-information games,'' in \emph{Proc. 10th Int. Conf. Auton. Agents Multiagent
-Syst. (AAMAS)}, 2011, pp. 533--540.
-
 \bibitem{ganzfried2015} S. Ganzfried and T. Sandholm, ``Safe opponent exploitation,'' \emph{ACM
 Trans. Econ. Comput.}, vol. 3, no. 2, Art. no. 8, 2015, doi: 10.1145/2716322.
 
+\bibitem{ganzfried2011} S. Ganzfried and T. Sandholm, ``Game theory-based opponent modeling in
+large imperfect-information games,'' in \emph{Proc. 10th Int. Conf. Auton. Agents Multiagent
+Syst. (AAMAS)}, 2011, pp. 533--540, doi: 10.65109/qrfz3633.
+
 \bibitem{milec2024} D. Milec, O. Kub\'{i}\v{c}ek, and V. Lis\'{y}, ``Continual depth-limited
 responses for computing counter-strategies in sequential games,'' in \emph{Proc. Int. Conf.
-Auton. Agents Multiagent Syst. (AAMAS)}, 2024, pp. 2393--2395, \emph{arXiv:2112.12594}.
+Auton. Agents Multiagent Syst. (AAMAS)}, 2024, pp. 2393--2395, doi: 10.65109/zpwf3614.
 
-\bibitem{recht2011} B. Recht, C. R\'{e}, S. Wright, and F. Niu, ``Hogwild!: A lock-free approach
+\bibitem{recht2011} F. Niu, B. Recht, C. R\'{e}, and S. J. Wright, ``Hogwild!: A lock-free approach
 to parallelizing stochastic gradient descent,'' in \emph{Adv. Neural Inf. Process. Syst.},
 vol. 24, 2011, pp. 693--701.
 
 \bibitem{steele2014} G. L. Steele, Jr., D. Lea, and C. H. Flood, ``Fast splittable pseudorandom
 number generators,'' in \emph{Proc. ACM Int. Conf. Object Oriented Program. Syst. Lang. Appl.
 (OOPSLA)}, 2014, pp. 453--472, doi: 10.1145/2660193.2660195.
+
+\bibitem{lanctot2019} M. Lanctot \emph{et al.}, ``OpenSpiel: A framework for reinforcement learning in
+games,'' 2019, \emph{arXiv:1908.09453}.
 
 \bibitem{claude} Anthropic, ``Claude,'' AI assistant, 2026. [Online]. Available: https://claude.ai
 
