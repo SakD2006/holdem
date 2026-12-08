@@ -75,6 +75,8 @@ P2 = polish. Parts are in the order to do them.
   Moravčík et al. 2017; Brown and Sandholm 2017) instead of trusting the blueprint's ranges. Build
   a test opponent that deviates before the turn to exploit unsafe re-solving, and show the safe
   version resists it. (M)
+  LBR with safe turn search (2026-12-09, 20,000 deals, `experiments/lbr-safe-turn.sh`): 158 ±154,
+  +89 ±191 against unsafe turn search (within margin), −355 ±194 against river search alone. In the paper.
 - [ ] **S4. Off-tree bet sizes.** Professionals bet sizes the blueprint never saw (a third of the pot,
   1.5 pots, odd raises). Re-solve after every real bet with that exact size in the subgame (nested
   subgame solving) instead of rounding it to a known size. Build a "size attacker" bot and an LBR

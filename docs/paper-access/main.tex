@@ -869,8 +869,10 @@ Unsafe re-solving exploits the believed absence of strong hands and lets those h
 ignores the believed range, most of all: twenty times less for the worst hand and about a quarter as much
 over the true range. The best-response pass of~(\ref{eq:allowed}) adds little: in the Java agent, run
 on the same threads as the solve, a safe turn decision takes 5.4~s, as long as an unsafe one.
-Safe re-solving is therefore the default. \pending{LBR after the flop with safe turn search, on
-the 20\,000 deals of Table~\ref{tab:turn}.}
+Safe re-solving is therefore the default. It costs no measurable strength: on the 20\,000 deals
+of Table~\ref{tab:turn}, LBR after the flop wins $158\pm154$~\mbb{} against safe turn search,
+$89\pm191$ more than against unsafe turn search deal by deal, a difference within its margin, and
+$355\pm194$ less than against river re-solving alone.
 
 \subsection{Bet Sizes Off the Tree}
 \label{sec:results-offtree}
@@ -896,10 +898,12 @@ Re-solving & LBR after the flop \\
 River & $513\pm154$ \\
 Turn and river & $69\pm151$ \\
 Difference, deal by deal & $-444\pm192$ \\
+Turn (safe) and river & $158\pm154$ \\
+Difference from river, deal by deal & $-355\pm194$ \\
 \hline
 \multicolumn{2}{p{0.8\columnwidth}}{\footnotesize 200 histogram buckets, $6\times10^7$
 iterations; 20\,000 deals (40\,000 hands), seed 1; turn solved with 100 iterations, river with
-200.}
+200. Safe: Maxmargin gadget (Section~\ref{sec:safe}).}
 \end{tabular}
 \end{table}
 
@@ -1160,7 +1164,9 @@ not; it is the cost a stronger, observant opponent could collect.
 \textbf{Safety only on the turn.} The turn is re-solved safely, the river not: the river solver
 trusts the ranges the turn solution implies. The allowed values $a(c)$ come from a best response
 over the blueprint's tree, while the subgame's river keeps only four actions, so the guarantee is
-approximate; and the LBR measurements of Table~\ref{tab:turn} are for unsafe turn search.
+approximate. LBR is not an attack built against unsafe re-solving, so with safe turn search it
+shows that safety costs no measurable strength, not what it protects against; only the one
+constructed subgame of Table~\ref{tab:safe} tests that.
 
 \textbf{Turn search rests on 20\,000 deals.} The paired difference is clear, but the level it
 reaches needs more deals, which take about 28 hours.

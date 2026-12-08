@@ -14,6 +14,7 @@ added the table; checklist item F2 is to turn each into a script here.
 | Table 6 (river buckets vs river re-solving) | `trainer lbr --resolve-river 200`; **no script yet** |
 | Table 7 (what a wrong belief gives away, safe re-solving) | `trainer` turn-solver experiment; **no script yet** |
 | Table 8 (turn search, paired deals) | `experiments/lbr-turn.sh`, then `python3 trainer/py/paired.py` |
+| Table 8 safe rows, Section "Safe re-solving" LBR | `experiments/lbr-safe-turn.sh` → `lbr-safe-turn.txt` (needs `lbr-turn.sh`'s per-deal files) |
 | Section "Bet sizes off the tree" | `experiments/arena-sizer.sh` → `arena-sizer.txt` |
 | Table 9 (100 vs 200 big blinds) | `experiments/train-deep.sh` → `train-deep.txt` |
 | Table 10, Fig. 4 (Slumbot) | `experiments/slumbot-long.sh` (outside traffic: authors' approval), then `python3 trainer/py/slumbot.py trainer/runs/slumbot-deep.jsonl --curve docs/paper-access/figures/slumbot.dat` and rebuild `figures/slumbot.tex` |

@@ -1,0 +1,13 @@
+the strategy re-solves the river (200 iterations)
+the strategy re-solves the turn (100 iterations, safely (Maxmargin))
+runs/bp-h200-60000000.bin: 3079624 information sets
+LBR wins 158 ±154 mbb/hand over 40000 hands (23318s)
+against always-call: 242.5 ±17.1 bb/100
+--- safe turn against unsafe turn
+runs/lbr-turn-100.txt: +69 ±151 mbb/hand
+runs/lbr-turn-100-safe.txt: +158 ±154 mbb/hand
+difference (second - first): +89 ±191 mbb/hand over 20000 deals
+--- safe turn against river search alone
+runs/lbr-turn-0.txt: +513 ±154 mbb/hand
+runs/lbr-turn-100-safe.txt: +158 ±154 mbb/hand
+difference (second - first): -355 ±194 mbb/hand over 20000 deals
