@@ -223,13 +223,13 @@ Libratus~\cite{brown2018} & Heads-up & See~\cite{brown2018} & Turn and river, to
 Pluribus~\cite{brown2019} & Six-player & 12\,400 core-hours & Depth-limited & No & $+48\pm25$ against professionals (5 humans, 1 Pluribus)$^b$ \\
 ReBeL~\cite{brown2020} & Heads-up & Up to 128 machines, 8 GPUs each$^c$ & Depth-limited, value net & No & $+45\pm5$ against Slumbot$^a$ \\
 Supremus~\cite{zarick2020} & Heads-up & GPU; 85 million training subgames & Each round, value net & No & $+176\pm44$ against Slumbot$^b$ \\
-AlphaHoldem~\cite{zhao2022} & Heads-up & One personal computer, 3 days$^e$ & None (one network pass) & No & Beats Slumbot over 100\,000 hands$^e$ \\
+AlphaHoldem~\cite{zhao2022} & Heads-up & One server, 8 GPUs and 64 cores, 3 days & None (one network pass) & No & $+112\pm16$ against Slumbot over 100\,000 hands$^e$ \\
 Ours & Heads-up, 100 and 200 big blinds & 2.4 core-hours, one laptop & Turn and river, to the end & Optional & \pending{$X\pm Y$} against Slumbot over \pending{30\,000} hands$^d$ \\
 \hline
 \multicolumn{6}{@{}p{0.95\textwidth}}{$^a$\,$\pm$ one standard deviation, as reported
 in~\cite{brown2020}. $^b$\,$\pm$ one standard error. $^c$\,For generating training data.
 $^d$\,95\% interval, after subtracting Slumbot's own result with the same cards (Section~\ref{sec:results-slumbot}).
-$^e$\,As stated in its abstract, which gives no margin; \pending{margin, interval type, hand count and training hardware from the full paper}.
+$^e$\,95\% confidence interval, as reported; the paper does not say how luck was reduced.
 Results against different
 opponents are not comparable with one another; our own intervals are 95\%.}
 \end{tabular}
@@ -957,7 +957,7 @@ players, and Slumbot's is not public.
 raw. Interpretation to be written when the match ends: whether the interval excludes zero, and
 how it compares with ReBeL ($+45$, $\pm5$ one standard deviation~\cite{brown2020}) and Supremus
 ($+176\pm44$ one standard error, about $\pm86$ at 95\%~\cite{zarick2020}) over their 150\,000
-hands, and AlphaHoldem (a win over 100\,000 hands, margin to be checked~\cite{zhao2022}), the other low-cost agent.} The match is shorter than theirs, played at about 775 hands an hour over the public
+hands, and AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent.} The match is shorter than theirs, played at about 775 hands an hour over the public
 interface, mostly spent in turn search. A first match of 1\,000 hands with the 100-big-blind
 blueprint, played at 200 big blinds, gave $-506\pm874$~\mbb{} adjusted ($-187\pm1118$ raw).
 
