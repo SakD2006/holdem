@@ -308,6 +308,10 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 
 ## New items (2026-12-05)
 
+  2026-12-08: one full language pass (13 pages): American spelling, units abbreviated after first
+  definition, repeated limitations merged, the safety-cost range completed (4 to 5 times for Maniac,
+  Chameleon, Over-folder), intro claim on flawed opponents matched to the results. Still: Paperpal
+  Preflight or a human reader (H6).
 - [ ] **N1. LBR in the published setting.** LBR that must call through the first two rounds, then
   only folds, calls, bets pot or goes all-in (as in ReBeL's Table 1), so our number can be set beside
   DeepStack's, Supremus's and ReBeL's. (S code, M compute)

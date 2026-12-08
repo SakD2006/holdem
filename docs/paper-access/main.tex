@@ -93,7 +93,7 @@ $2\times10^5$ iterations per second on twelve cores, and every component is chec
 published values. A second betting tree plays 200 big blinds, and its blueprint trains in nine
 minutes.
 \item A street-level diagnosis of exploitability. Local best response (LBR)~\cite{lisy2017}
-restricted to one betting round shows that the flop of our strategies is close to sound while
+restricted to one betting round shows that our strategies play the flop close to soundly while
 the river leaks, and that the river leak \emph{grows} with training: the strategy overfits its
 card abstraction~\cite{waugh2009,johanson2013} even as it keeps beating less-trained versions
 of itself. Richer river buckets that describe a hand by its strength against clusters of
@@ -113,7 +113,7 @@ detects it.
 whole table. It compares each opponent's fold rate per situation with the blueprint's own, values
 a deviation against both the observed and the blueprint-implied opponent, and deviates only by the
 difference, within a cap. Against eight opponents it multiplies the win rate by 2.4 to 7.3
-against flawed ones and stays within error against sound ones. We also measure its cost in
+against the three with large flaws and stays within error against most of the others. We also measure its cost in
 safety: with LBR run against the playing agent, adaptation raises exploitability by a factor of 2.3
 to 9 depending on the opponent it has modeled.
 \end{enumerate}
@@ -149,7 +149,7 @@ DeepStack~\cite{moravcik2017} and Pluribus~\cite{brown2019} search a few actions
 the leaves with neural networks or with a few continuation strategies of the
 blueprint~\cite{brown2018depth}. Supremus improves DeepStack's value networks and solver and
 beats Slumbot~\cite{jackson2013}, a strong agent without search that won the 2018 Annual Computer Poker
-Competition, by $176\pm44$ milli-big-blinds per hand over 150\,000 hands~\cite{zarick2020}. ReBeL combines
+Competition, by $176\pm44$~\mbb{} over 150\,000 hands~\cite{zarick2020}. ReBeL combines
 search with reinforcement learning on public belief states~\cite{brown2020}, and Student of
 Games extends the approach to perfect-information games~\cite{schmid2023}; AlphaHoldem instead
 trains a policy end to end with reinforcement learning~\cite{zhao2022}. These agents rely on
@@ -178,7 +178,7 @@ the strategy may hold, and picks the action with the best value under a check-do
 It showed that several strong competition agents were highly exploitable. A learned best
 response~\cite{timbers2022} gives tighter bounds at much greater cost. Head-to-head matches
 measure something else, and the two can disagree: a reimplementation of DeepStack held its own
-against LBR yet lost to Slumbot by $63\pm40$ milli-big-blinds per hand~\cite{zarick2020}. Matches against
+against LBR yet lost to Slumbot by $63\pm40$~\mbb~\cite{zarick2020}. Matches against
 agents and people are noisy; the action-informed value assessment tool (AIVAT)~\cite{burch2018} removes much of the luck from their results.
 Published LBR figures also differ in setting: DeepStack, Supremus and ReBeL report what the
 \emph{agent} wins against an LBR restricted to a few actions~\cite{moravcik2017,zarick2020,brown2020},
@@ -217,7 +217,7 @@ cannot claim their strength.
 \setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}l>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{2.8cm}l>{\raggedright\arraybackslash}p{4.6cm}@{}}
 \hline
-Agent & Game & Training compute & Search in play & Adapts & Published result (milli-big-blinds per hand) \\
+Agent & Game & Training compute & Search in play & Adapts & Published result (\mbb) \\
 \hline
 Libratus~\cite{brown2018} & Heads-up & See~\cite{brown2018} & Turn and river, to the end & No & $+147\pm39$ against top professionals$^a$ \\
 Pluribus~\cite{brown2019} & Six-player & 12\,400 core-hours & Depth-limited & No & $+48\pm25$ against professionals (5 humans, 1 Pluribus)$^b$ \\
@@ -321,7 +321,7 @@ other levels and every later round keep the sizes above. Each tree has its own i
 and a strategy file records which tree it was trained on.
 
 \subsection{Card Abstraction}
-\textbf{Preflop.} The 169 strategically distinct starting hands, which loses nothing.
+\textbf{Preflop.} The 169 strategically distinct starting hands; this loses nothing.
 
 \textbf{Canonical deals.} A deal is renamed to the smallest of its 24 suit permutations, giving
 1\,286\,792 distinct flops and 13\,960\,050 distinct turns, the published
@@ -528,7 +528,7 @@ strategy is averaged with weights $r_o$. Maxmargin is the default
 \subsection{Bet Sizes Off the Tree}
 \label{sec:offtree}
 A person can bet any amount. The agent maps a real bet $x$, as a share of the pot, onto its
-neighbouring sizes $A<x<B$ with the pseudo-harmonic mapping~\cite{ganzfried2013}: to $A$ with
+neighboring sizes $A<x<B$ with the pseudo-harmonic mapping~\cite{ganzfried2013}: to $A$ with
 probability
 \begin{equation}
 p_A(x)=\frac{(B-x)(1+A)}{(B-A)(1+x)},
@@ -631,7 +631,7 @@ same hands. The number of independent hands was much smaller than reported, marg
 understated, and an LBR that never deviates appeared to win $17.7\pm4.6~\bbh$ across eight
 seeds. Hashing seed and index together before seeding removes the overlap; the same check then
 gives values scattered around zero (mean $-2.4$, each $\pm36$). We keep it as a test, together
-with a test that neighbouring streams never repeat each other's output. Results in this article
+with a test that neighboring streams never repeat each other's output. Results in this article
 use the corrected generator.
 
 % ============================================================================
@@ -821,7 +821,7 @@ level reached with turn search needs more deals to pin down.
 
 Turn search is expensive. The run with it took 12.3~hours on twelve cores, about 10 core-seconds
 per hand of LBR, against 3.5~minutes without it; with the faster solver of
-Section~\ref{sec:turn-resolve} a deal costs 10.2 central processing unit (CPU) seconds instead of 19.5, and 116 of 120
+Section~\ref{sec:turn-resolve} a deal costs 10.2 core-seconds instead of 19.5, and 116 of 120
 deals re-run with it gave exactly the same result (the other four differ through rounding that
 changed a sampled action). The playing agent, written in Java, now has the same solver; trainer
 fixtures check that its solutions agree with the trainer's to $10^{-5}$. With 100 turn iterations
@@ -859,7 +859,7 @@ true range'': the excess averaged over the range the opponent really holds.}
 
 Unsafe re-solving exploits the believed absence of strong hands and lets those hands win up to
 2.25 big blinds more than at equilibrium. Both gadgets remove most of that, and Maxmargin, which
-ignores the believed range, most of all: twenty times less for the worst hand and a quarter
+ignores the believed range, most of all: twenty times less for the worst hand and about a quarter as much
 over the true range. The best-response pass of~(\ref{eq:allowed}) adds little: in the Java agent, run
 on the same threads as the solve, a safe turn decision takes 5.4~s, as long as an unsafe one.
 Safe re-solving is therefore the default. \pending{LBR after the flop with safe turn search, on
@@ -1138,7 +1138,8 @@ re-solving with 200 iterations; seed 1.}
 \end{table}
 
 Table~\ref{tab:safety} shows the cost. With any notes the agent is far easier to exploit: 2.3 to 2.8
-times the blueprint's LBR with notes on sound opponents, and 9 times with notes on Caller, where it
+times the blueprint's LBR with notes on sound opponents, 4 to 5 times with notes on Maniac,
+Chameleon and Over-folder, and 9 times with notes on Caller, where it
 believes nothing will fold and the opponent's bets mean little. Against sound opponents the layer
 gained nothing in Table~\ref{tab:adapt}, so there it is pure risk; the dead zone keeps it from
 deviating often, but each deviation it does make is in a spot a best response can find. This
@@ -1165,7 +1166,7 @@ our attacker (Section~\ref{sec:results-offtree}).
 a full best response would win more.
 
 \textbf{Abstraction.} The river leak shows the limits of strength-against-random buckets; all
-results are for one betting abstraction.
+results use one set of postflop bet sizes.
 
 \textbf{Synthetic opponents.} All opponents in Table~\ref{tab:adapt} were written by us, and four
 are extreme by design. Gains against people will be smaller. Chameleon tests one switching
@@ -1189,9 +1190,7 @@ most published agents, we have measured the blueprint with river re-solving
 (Section~\ref{sec:results-deep}) and played the full agent with turn search against Slumbot
 (Section~\ref{sec:results-slumbot}), but have not measured turn search or adaptation there with LBR.
 
-\textbf{Seeds and settings.} Most results come from one seed, one betting abstraction and one
-card abstraction.
-LBR uses the strategy's own bet sizes, so a responder with other sizes could win more.
+\textbf{Seeds.} Most results come from one seed.
 
 \textbf{Heads-up only.} The server seats up to six players, but every result here is heads-up,
 where an equilibrium guarantees not to lose on average; with more players it does not.
