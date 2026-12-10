@@ -724,11 +724,11 @@ Canonical turns (board as one set) & 13\,960\,050 & 13\,960\,050$^\dagger$ \\
 Kuhn, uniform play: exploitability & 0.458333 & 0.458333 \\
 Leduc, uniform play: exploitability & 2.373611 & 2.373611 \\
 Kuhn: first player's value & $-0.05556$ & $-1/18$ \\
-Leduc: first player's value & $-0.0856$ & $-0.0856$ \\
+Leduc: first player's value & $-0.0856$ & --$^\ddagger$ \\
 \hline
 \multicolumn{3}{p{0.92\columnwidth}}{\footnotesize Hand counts: all 2\,598\,960 five-card and
 133\,784\,560 seven-card hands. $^\dagger$\,Counted over suit permutations (Burnside's lemma);
-Waugh~\cite{waugh2013} counts turns with the turn card kept apart (55\,190\,538). Uniform-play values are half of OpenSpiel's NashConv~\cite{lanctot2019}.}
+Waugh~\cite{waugh2013} counts turns with the turn card kept apart (55\,190\,538). Uniform-play values are half of OpenSpiel's NashConv~\cite{lanctot2019}. $^\ddagger$\,We found no primary source that states it; ours is computed by DCFR (20\,000 iterations, exploitability $7\times10^{-6}$).}
 \end{tabular}
 \end{table}
 
@@ -974,7 +974,10 @@ separate our agent from ReBeL ($+45$, $\pm5$ one standard deviation~\cite{brown2
 AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent;
 all three lie inside our interval. By seat, the agent did better on the button ($+197\pm266$) than
 in the big blind ($-116\pm252$), where it acts first after the flop and its unsearched flop play
-matters most, but the difference ($313\pm366$) is within its margin. The match is shorter than theirs, played at about 775 hands an hour over the public
+matters most, but the difference ($313\pm366$) is within its margin. At most nine hands were cut
+off unfinished and are not counted: five by network failures, three when we paused the match, and
+one when Slumbot rejected an action from our client, an error we have not yet traced. The first
+eight are independent of the cards and bias nothing. The match is shorter than theirs, played at about 775 hands an hour over the public
 interface, mostly spent in turn search. A first match of 1\,000 hands with the 100-big-blind
 blueprint, played at 200 big blinds, gave $-506\pm874$~\mbb{} adjusted ($-187\pm1118$ raw).
 
@@ -1382,7 +1385,7 @@ in poker,'' in \emph{Proc. 15th Nat. Conf. Artif. Intell. (AAAI)}, 1998, pp. 493
 of poker,'' \emph{Artif. Intell.}, vol. 134, nos. 1--2, pp. 201--240, 2002, doi: 10.1016/S0004-3702(01)00130-8.
 
 \bibitem{southey2005} F. Southey \emph{et al.}, ``Bayes' bluff: Opponent modelling in poker,''
-in \emph{Proc. 21st Conf. Uncertainty Artif. Intell. (UAI)}, 2005, pp. 550--558.
+in \emph{Proc. 21st Conf. Uncertainty Artif. Intell. (UAI)}, 2005, arXiv:1207.1411.
 
 \bibitem{bard2013} N. Bard, M. Johanson, N. Burch, and M. Bowling, ``Online implicit agent
 modelling,'' in \emph{Proc. Int. Conf. Auton. Agents Multiagent Syst. (AAMAS)}, 2013,

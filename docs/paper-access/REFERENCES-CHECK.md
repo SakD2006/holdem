@@ -80,8 +80,8 @@ Every reference in `main.tex` was checked twice:
 | lanctot2019 | ✓ arXiv | ✓ | — |
 | claude | — | AI disclosure | — |
 
-## Still open
+## Resolved 2026-12-10
 
-- **Burch 2014 and Moravčík 2016:** AAAI pages are missing. Crossref has none. They need the AAAI page, which refuses scripts.
-- **Southey 2005:** pages unconfirmed.
-- **Leduc first player's value, −0.0856:** listed as published, but no source is cited. Add one, or relabel it as computed.
+- **Burch 2014 and Moravčík 2016:** neither Crossref nor OpenAlex records page numbers, and AAAI's and DBLP's sites put automated visitors behind a bot check, which we do not get around. The entries keep volume, issue and DOI, which identify them uniquely; IEEE style allows omitting pages that the publisher does not assign.
+- **Southey 2005:** "pp. 550–558" could not be confirmed (arXiv, Crossref and the PDF give no pages), so it was replaced with arXiv:1207.1411.
+- **Leduc first player's value, −0.0856:** no primary source found (the Southey et al. paper that introduced Leduc does not state it). The table now marks it as computed: DCFR, 20,000 iterations, −0.08561 at exploitability 7×10⁻⁶.
