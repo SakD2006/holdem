@@ -7,7 +7,8 @@ as a regular article in IEEE Access.
 
 **The contribution in four sentences.** We show that one laptop, with no GPU, trains a heads-up
 No-Limit Hold'em strategy in minutes and, with search on the last two betting rounds, plays
-[PENDING: within / ahead of] the 2018 computer poker champion Slumbot over [PENDING: 30,000] hands.
+level with the 2018 computer poker champion Slumbot within the margin of a 30,000-hand match
+(+40 ± 183 milli-big-blinds per hand, 95%, after a luck adjustment).
 We introduce local best response restricted to one betting round, which shows where a strategy
 loses rather than only how much, and use it to find a leak that grows as the strategy overfits its
 card abstraction. Solving the river during play removes that leak and more than halves

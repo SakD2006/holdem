@@ -128,7 +128,7 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   leave intervals of many mbb/hand. Implement it over our own strategy's values, validate it on
   arena matches where the true difference is known, and report raw and AIVAT results side by
   side. (M to L)
-- [ ] **B7. Run the matches.** Blueprint with river search, and with turn and river search (and safe
+- [x] **B7. Run the matches.** Blueprint with river search, and with turn and river search (and safe
   adaptation only if D-items make it safe), each against Slumbot. Aim for ≥100,000 hands each, or as many as the API allows, and say so.
   (L: wall clock)
   Done when: there is a table with hands, raw mbb/hand ± 95%, AIVAT mbb/hand ± 95%, plus a
@@ -140,6 +140,8 @@ Slumbot is a strong, public heads-up agent (2018 competition winner) with an onl
   adjusted). When the match stops: `python3 trainer/py/slumbot.py LOG --curve
   docs/paper-access/figures/slumbot.dat`, rebuild the figure, fill every `\pending` on Slumbot
   (abstract, Table 1, VII-H, Table 10, limitations, conclusion, cover letter).
+  Done 2026-12-10: 30,000 hands (cut from 150,000 by the authors), luck-adjusted +40 ±183, raw −29 ±208;
+  correlation with Slumbot's own result 0.61, variance cut 23%. In the paper, abstract and cover letter.
 - [ ] **B8. Place the results among published Slumbot results** (ReBeL +45 ±5 and Supremus +176 ±44
   mbb/hand are in Table 1; AlphaHoldem's numbers could not be read, its site blocks fetching; check each paper's exact numbers and match length), with compute used. (S)
 

@@ -53,8 +53,9 @@ evaluation threads, understating error margins. An adaptation layer that leaves 
 trained strategy only when public evidence says it pays multiplies the win rate by two to seven against flawed
 opponents, including one that switches style to punish adaptation, and stays close to the
 trained strategy against sound ones, though local best response shows that its deviations make it
-two to nine times easier to exploit. \pending{Against Slumbot, the 2018 computer poker champion,
-it wins $X\pm Y$ milli-big-blinds per hand over 30\,000 hands.} All code is open source.
+two to nine times easier to exploit. Against Slumbot, the 2018 computer poker champion, the
+laptop agent is level within the margin: $+40\pm183$ milli-big-blinds per hand over 30\,000 hands
+after a luck adjustment. All code is open source.
 \end{abstract}
 
 \begin{keywords}
@@ -228,7 +229,7 @@ Pluribus~\cite{brown2019} & Six-player & 12\,400 core-hours & Depth-limited & No
 ReBeL~\cite{brown2020} & Heads-up & Up to 128 machines, 8 GPUs each$^c$ & Depth-limited, value net & No & $+45\pm5$ against Slumbot$^a$ \\
 Supremus~\cite{zarick2020} & Heads-up & GPU; 85 million training subgames & Each round, value net & No & $+176\pm44$ against Slumbot$^b$ \\
 AlphaHoldem~\cite{zhao2022} & Heads-up & One server, 8 GPUs and 64 cores, 3 days & None (one network pass) & No & $+112\pm16$ against Slumbot over 100\,000 hands$^e$ \\
-Ours & Heads-up, 100 and 200 big blinds & 2.4 core-hours, one laptop & Turn and river, to the end & Optional & \pending{$X\pm Y$} against Slumbot over \pending{30\,000} hands$^d$ \\
+Ours & Heads-up, 100 and 200 big blinds & 2.4 core-hours, one laptop & Turn and river, to the end & Optional & $+40\pm183$ against Slumbot over 30\,000 hands$^d$ \\
 \hline
 \multicolumn{6}{@{}p{0.95\textwidth}}{$^a$\,$\pm$ one standard deviation, as reported
 in~\cite{brown2020}. $^b$\,$\pm$ one standard error. $^c$\,For generating training data.
@@ -954,21 +955,26 @@ without the adaptation layer, so the match measures the equilibrium-seeking agen
 nothing about Slumbot between hands.
 
 \textbf{Luck.} A hand's result has a standard deviation of about 18 big blinds, so even
-\pending{30\,000} hands leave a 95\% interval of about $\pm200$~\mbb. For every hand Slumbot
+30\,000 hands leave a 95\% interval of about $\pm200$~\mbb. For every hand Slumbot
 also reports what it would have won itself with our cards, in our seat, against itself. That
 result has the same spread as ours and is correlated with it (correlation
-\pending{0.62}), because both depend on the same cards. Subtracting it hand by hand is a control
+0.61), because both depend on the same cards. Subtracting it hand by hand is a control
 variate: in expectation it is zero, since Slumbot breaks even against itself over the two seats,
 and it removes the part of our result that the cards alone explain. It reduced the variance by
-\pending{20\%}. AIVAT~\cite{burch2018} would remove more: it needs only our agent's strategy, not Slumbot's,
+23\%. AIVAT~\cite{burch2018} would remove more: it needs only our agent's strategy, not Slumbot's,
 but also a value estimate at each of our decisions and each chance event, which we have not
 built.
 
 \textbf{Result.} Table~\ref{tab:slumbot} and Fig.~\ref{fig:slumbot} give the match.
-\pending{Over 30\,000 hands the agent won $X\pm Y$~\mbb{} after the luck adjustment, and $Z\pm W$
-raw. Interpretation to be written when the match ends: whether the interval excludes zero, and
-how it compares with ReBeL ($+45$, $\pm5$ one standard deviation~\cite{brown2020}) and Supremus
-($+176\pm44$ one standard error, about $\pm86$ at 95\%, over 150\,000 hands~\cite{zarick2020}), and AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent.} The match is shorter than theirs, played at about 775 hands an hour over the public
+Over 30\,000 hands the agent won $+40\pm183$~\mbb{} after the luck adjustment, and $-29\pm208$
+raw. The interval includes zero: the agent is level with Slumbot within the margin, and the match
+rules out only a loss of more than about 140~\mbb{} or a win of more than about 220. It cannot
+separate our agent from ReBeL ($+45$, $\pm5$ one standard deviation~\cite{brown2020}), Supremus
+($+176\pm44$ one standard error, about $\pm86$ at 95\%, over 150\,000 hands~\cite{zarick2020}) or
+AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent;
+all three lie inside our interval. By seat, the agent did better on the button ($+197\pm266$) than
+in the big blind ($-116\pm252$), where it acts first after the flop and its unsearched flop play
+matters most, but the difference ($313\pm366$) is within its margin. The match is shorter than theirs, played at about 775 hands an hour over the public
 interface, mostly spent in turn search. A first match of 1\,000 hands with the 100-big-blind
 blueprint, played at 200 big blinds, gave $-506\pm874$~\mbb{} adjusted ($-187\pm1118$ raw).
 
@@ -981,9 +987,9 @@ blueprint, played at 200 big blinds, gave $-506\pm874$~\mbb{} adjusted ($-187\pm
 \hline
  & Hands & Raw & Luck-adjusted \\
 \hline
-All hands & \pending{30\,000} & \pending{$-39\pm289$} & \pending{$+84\pm262$} \\
-Agent is big blind & \pending{15\,000} & \pending{} & \pending{} \\
-Agent is button & \pending{15\,000} & \pending{} & \pending{} \\
+All hands & 30\,000 & $-29\pm208$ & $+40\pm183$ \\
+Agent is big blind & 15\,004 & $-64\pm266$ & $-116\pm252$ \\
+Agent is button & 14\,996 & $+6\pm321$ & $+197\pm266$ \\
 \hline
 \multicolumn{4}{p{0.9\columnwidth}}{\footnotesize 200-big-blind blueprint ($6\times10^7$
 iterations, 200 buckets); safe turn search, 100 iterations; river search, 200; no adaptation.
@@ -1191,9 +1197,9 @@ the blueprint, not its exploitability, which Table~\ref{tab:safety} shows is two
 blueprint's; a restricted Nash response~\cite{johanson2008} on top of the blueprint would give
 a formal bound.
 
-\textbf{One outside opponent, no people.} The match against Slumbot is \pending{30\,000} hands,
-a fifth of the length of the published ones, so its interval is about \pending{twice} as wide as
-Supremus's, and it measures the agent against one opponent. We have not played people; a study
+\textbf{One outside opponent, no people.} The match against Slumbot is 30\,000 hands,
+a fifth of the length of the published ones, so its interval is about twice as wide as
+Supremus's and cannot tell a level result from a win of the size others report, and it measures the agent against one opponent. We have not played people; a study
 with strong players needs ethics approval, which we have not yet sought. LBR remains our main
 measure of strength, and LBR can rate an agent better than head-to-head play
 does~\cite{zarick2020}.
@@ -1233,7 +1239,8 @@ values; the playing agent does both in about five seconds a decision. Careful se
 much as the solver for trustworthy measurements. A bounded opponent model built from public
 information, which leaves the blueprint only when the evidence beats the blueprint's own
 behavior, multiplies win rates against flawed opponents and costs little against sound ones in
-play, but it makes the agent several times easier to exploit by an opponent who knows it. \pending{One sentence on the Slumbot result.} Next
+play, but it makes the agent several times easier to exploit by an opponent who knows it. Against Slumbot, the agent is level within the margin of a 30\,000-hand match ($+40\pm183$~\mbb),
+on a laptop with no GPU. Next
 steps are measuring the safe turn search with LBR over 100\,000 deals, search before the turn,
 more bet sizes on the flop, a restricted Nash response for a formal bound on adaptation, a longer
 match against Slumbot, and play against strong human players.
