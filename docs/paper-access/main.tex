@@ -39,23 +39,24 @@ santhikrishnan@vit.ac.in)}
 \corresp{Corresponding author: Santhi Krishnan (e-mail: santhikrishnan@vit.ac.in).}
 
 \begin{abstract}
-Superhuman poker agents compute approximate equilibria on large clusters and do not adapt to
-opponents. We study how far one laptop can go, and how to find its weak points. We train heads-up No-Limit Texas Hold'em strategies with parallel,
+Superhuman poker agents are trained on servers, clusters or graphics processors far beyond a
+laptop, and do not adapt to opponents. We study how far one laptop can go, and how to find its weak points. We train heads-up No-Limit Texas Hold'em strategies with parallel,
 linearly weighted Monte Carlo counterfactual regret minimization on a twelve-core laptop, after
 validating the solvers on Kuhn and Leduc poker. We measure strength with local best response
-restricted to one betting round at a time, which locates leaks. The river is the weak point: its leak grows from 276 to 736 milli-big-blinds per
-hand between two and sixty million iterations as the strategy overfits its card abstraction,
-and richer river buckets do not help. Solving the river during play removes the leak and more
-than halves exploitability after the flop; solving from the turn as well lowers it by another
-444 milli-big-blinds per hand. We also show that a
-common way of seeding parallel random number generators silently correlates the samples of
+restricted to one betting round at a time, which shows where a strategy can be exploited. The river is the weak point: there local best response wins 276
+milli-big-blinds per hand after two million iterations and 736 after sixty million, as the
+strategy grows more exploitable within its card abstraction, and the one richer river abstraction we tried did not help. Solving the river during play removes this leak and more
+than halves exploitability after the flop; also solving from the turn, with a safe re-solving gadget,
+lowers it by a further $355\pm194$ milli-big-blinds per hand on paired deals. We also show that a
+widely used way of seeding parallel random number generators silently correlates the samples of
 evaluation threads, understating error margins. An adaptation layer that leaves the
-trained strategy only when public evidence says it pays multiplies the win rate by two to seven against flawed
-opponents, including one that switches style to punish adaptation, and stays close to the
-trained strategy against sound ones, though local best response shows that its deviations make it
+trained strategy only when public evidence says it pays multiplies the win rate by 2.4 to 7.3
+against three opponents with large flaws, but gains nothing against the others (on fresh seeds it
+loses a little to two of them) and gives up half its win against one that adapts itself, and local best response shows that its deviations make it
 two to nine times easier to exploit. Against Slumbot, the 2018 computer poker champion, the
-laptop agent is level within the margin: $+40\pm183$ milli-big-blinds per hand over 30\,000 hands
-after a luck adjustment. All code is open source.
+laptop agent won $+40\pm183$ milli-big-blinds per hand over 30\,000 hands after a luck adjustment
+($-29\pm208$ raw): a match too short to tell a level result from the wins that larger agents report.
+All code is open source.
 \end{abstract}
 
 \begin{keywords}
@@ -92,33 +93,42 @@ evaluation harness. Our contributions are:
 distribution-aware buckets, and linearly weighted external-sampling Monte Carlo counterfactual
 regret minimization (MCCFR) on all cores with a lock-free shared table. It runs at about
 $2\times10^5$ iterations per second on twelve cores, and every component is checked against
-published values. A second betting tree plays 200 big blinds, and its blueprint trains in nine
+published or independently computed values. A second betting tree plays 200 big blinds, and its blueprint trains in nine
 minutes.
-\item A street-level diagnosis of exploitability. Local best response (LBR)~\cite{lisy2017}
-restricted to one betting round shows that our strategies play the flop close to soundly while
-the river leaks, and that the river leak \emph{grows} with training: the strategy overfits its
-card abstraction~\cite{johanson2011} even as it keeps beating less-trained versions
-of itself. Richer river buckets that describe a hand by its strength against clusters of
-opponent hands do not reduce the leak.
-\item Re-solving during play. Solving the river subgame for every hand of both ranges removes
+\item A diagnosis of exploitability by betting round. Local best response (LBR)~\cite{lisy2017},
+used here as a diagnostic by letting it deviate on one betting round only, finds no flop leak in
+our strategies while the river leaks, and the river leak \emph{grows} with training: the strategy grows more
+exploitable in the real game, as~\cite{johanson2011} describe, even as it keeps beating less-trained versions
+of itself. A richer river abstraction that describes a hand by its strength against clusters of
+opponent hands did not reduce the leak.
+\item Re-solving during play. Solving the river subgame for every hand of both ranges, in the
+spirit of endgame solving~\cite{ganzfried2015endgame}, removes
 the river leak (from 736 to 7 milli-big-blinds per hand, \mbb) and cuts exploitability after the flop from 793 to
 332~\mbb. Solving from the turn, with all 48 river cards side by side and exact card removal,
-lowers it by a further $444\pm192$~\mbb{} on paired deals. With a Maxmargin
-gadget, a turn solution built on a wrong belief about the opponent's range lets the hands it
-left out win at most 0.11 big blinds more than at equilibrium, against 2.25 without it, and the
-playing agent searches the turn this way in about five seconds a decision.
-\item A pitfall in evaluation: seeding parallel random number generators by combining a seed
-with a thread index makes streams that are shifted copies of each other. In our LBR runs this
+lowers it by a further $355\pm194$~\mbb{} on paired deals with the safe gadget the agent plays
+($444\pm192$ without it). On one constructed turn subgame with a wrong belief about the opponent's
+range, the Maxmargin gadget lets the hands the belief left out win at most 0.11 big blinds more
+than at equilibrium, against 2.25 without a gadget. The playing agent searches the turn this way in about five seconds a decision.
+\item A reproducibility warning for evaluation: seeding parallel random number generators by combining a seed
+with a thread index can make streams that are shifted copies of each other, a hazard known from
+the literature on parallel generators~\cite{salmon2011,steele2014}. In our LBR runs this
 shrank the effective sample size and produced a spurious edge; we give the fix and a test that
 detects it.
 \item An opponent-adaptation layer on the blueprint, built only from information visible to the
 whole table. It compares each opponent's fold rate per situation with the blueprint's own, values
 a deviation against both the observed and the blueprint-implied opponent, and deviates only by the
 difference, within a cap. Against eight opponents it multiplies the win rate by 2.4 to 7.3
-against the three with large flaws and stays within error against most of the others. We also measure its cost in
+against the three with large flaws, makes no measurable difference against four others on the
+seed its settings were tuned on (on two fresh seeds it loses 15 to 25~\bbh{} to two of them), and
+gives up about half the blueprint's win against the one that adapts itself. We also measure its cost in
 safety: with LBR run against the playing agent, adaptation raises exploitability by a factor of 2.3
 to 9 depending on the opponent it has modeled.
 \end{enumerate}
+
+The contributions use several configurations of one agent; Table~\ref{tab:configs} lists them
+and the experiments that measure each. Turn search was measured by LBR at 100 big blinds and
+played against Slumbot at 200; no single configuration was measured both ways, and the adaptation
+layer was measured only on top of river re-solving.
 
 Section~\ref{sec:related} reviews related work. Section~\ref{sec:setting} defines the game and
 the information available to an agent. Sections~\ref{sec:training} and~\ref{sec:evaluation}
@@ -154,8 +164,8 @@ beats Slumbot~\cite{jackson2013}, a strong agent without search that won the 201
 Competition, by $176\pm44$~\mbb{} over 150\,000 hands~\cite{zarick2020}. ReBeL combines
 search with reinforcement learning on public belief states~\cite{brown2020}, and Student of
 Games extends the approach to perfect-information games~\cite{schmid2023}; AlphaHoldem instead
-trains a policy end to end with reinforcement learning~\cite{zhao2022}. These agents rely on
-clusters of machines or on graphics processing units (GPUs). Ours trains on one laptop with no GPU and searches the turn and
+trains a policy end to end with reinforcement learning~\cite{zhao2022}. These agents rely on a
+large server, clusters of machines or graphics processing units (GPUs). Ours trains on one laptop with no GPU and searches the turn and
 river with tables of regrets, without neural networks. Re-solving a subgame from the ranges a blueprint implies can be
 exploited by an opponent who left those ranges earlier; safe subgame solving prevents this with a
 gadget that lets the opponent's hands take what they could win against the blueprint instead
@@ -185,8 +195,8 @@ agents and people are noisy; the action-informed value assessment tool (AIVAT)~\
 Published LBR figures also differ in setting: DeepStack, Supremus and ReBeL report what the
 \emph{agent} wins against an LBR restricted to a few actions~\cite{moravcik2017,zarick2020,brown2020},
 whereas we report what an LBR that uses the agent's own bet sizes wins \emph{from} the agent, at
-100 big blinds. The numbers are therefore not comparable. What we add is LBR by betting round,
-which shows where a strategy loses rather than only how much.
+100 big blinds. The numbers are therefore not comparable. We use a simple diagnostic variant of LBR that
+may deviate on one betting round only, which shows where a strategy loses rather than only how much.
 
 \subsection{Opponent Modeling and Safe Exploitation}
 Early poker agents adjusted to observed action frequencies~\cite{billings1998,billings2002};
@@ -210,8 +220,10 @@ Section~\ref{sec:limits} discusses the difference.
 \subsection{Positioning}
 \label{sec:related-positioning}
 Table~\ref{tab:positioning} sets our agent beside published agents. It is cheaper than
-any of them, training and playing on one laptop, and it is the only one that adapts to opponents. Its match against Slumbot is
-shorter than theirs (Section~\ref{sec:results-slumbot}), and it has not played people, so it
+any of them, training and playing on one laptop, and it is the only one in the table with an
+optional adaptation layer, evaluated against synthetic opponents; earlier competition agents
+adapted by implicit modeling~\cite{bard2013}. Its match against Slumbot is
+shorter than theirs (Section~\ref{sec:results-slumbot}), its interval is far wider, and it has not played people, so it
 cannot claim their strength.
 
 \begin{table*}[t]
@@ -235,7 +247,8 @@ Ours & Heads-up, 100 and 200 big blinds & 2.4 core-hours, one laptop & Turn and 
 in~\cite{brown2020}. $^b$\,$\pm$ one standard error. $^c$\,For generating training data.
 $^d$\,95\% interval, after subtracting Slumbot's own result with the same cards (Section~\ref{sec:results-slumbot}).
 $^e$\,95\% confidence interval, as reported; the paper does not say how luck was reduced.
-Results against different
+Our interval ($\pm183$) is about two to forty times as wide as the others' against Slumbot, so the table does
+not rank the agents. Results against different
 opponents are not comparable with one another; our own intervals are 95\%.}
 \end{tabular}
 \end{table*}
@@ -244,7 +257,11 @@ opponents are not comparable with one another; our own intervals are 95\%.}
 \section{Problem Setting}
 \label{sec:setting}
 We study heads-up NLHE with blinds of 50 and 100 chips and stacks of 100 big blinds (10\,000
-chips), reset at the start of every hand. Results are in big blinds per 100 hands (\bbh) or in
+chips), reset at the start of every hand. Each player gets two private hole cards; five community
+cards follow in three steps, the flop (three cards), the turn and the river, with a betting round
+before the flop (preflop) and after each step. The player on the button posts the small blind and
+acts first before the flop, the big blind acts first afterwards. A player's range is the set of
+hands, with weights, that the player could hold given the actions so far. Results are in big blinds per 100 hands (\bbh) or in
 milli-big-blinds per hand (\mbb; $1~\bbh = 10~\mbb$).
 
 \textbf{Information boundary.} An agent receives exactly what a human player's client receives:
@@ -293,9 +310,9 @@ $P$, $c$, $d$ (LBR) & pot, amount to call, amount bet \\
 \end{tabular}
 \end{table}
 
-\textbf{Goal.} Train a strategy that is hard to exploit, find where it is weak, and adapt it to
-opponents whose strategy is unknown and may change, without losing to opponents who change
-style to punish the adaptation.
+\textbf{Goal.} Train a strategy that is hard to exploit, find where it is weak, adapt it to
+opponents whose strategy is unknown and may change, and measure what the adaptation costs against
+opponents that change style and against a best response that knows it.
 
 % ============================================================================
 \section{Blueprint Training}
@@ -362,10 +379,12 @@ estimated from the sampled walk, and the next strategy follows by regret matchin
 \sigma^{t+1}(I,a)=\frac{R^t_+(I,a)}{\sum_b R^t_+(I,b)},\qquad x_+=\max(x,0),
 \label{eq:rm}
 \end{equation}
-uniform when no regret is positive; the average strategy $\bar\sigma$, weighted by $w_s$ and the
-player's own reach, converges to an equilibrium~\cite{zinkevich2007,lanctot2009}. All threads
-share one open-addressing hash table of information sets and update it without locks; occasional
-lost updates add little to the sampling noise~\cite{recht2011}. Linear weighting
+uniform when no regret is positive; the average strategy $\bar\sigma$ is weighted by $w_s$ and the
+player's own reach. The convergence guarantees of~\cite{zinkevich2007,lanctot2009} assume perfect
+recall and sequential updates, so for our abstraction they are an expectation, not a result. All threads
+share one open-addressing hash table of information sets and update it without locks; we expect
+occasional lost updates to add little to the sampling noise, by analogy with lock-free stochastic
+gradient descent~\cite{recht2011}, and do not prove it. Linear weighting
 ($w_s\propto s$) is applied as in Pluribus: training runs in epochs of $10^5$ iterations and after
 epoch $e$ every regret and strategy sum is multiplied by $e/(e+1)$. Algorithm~\ref{alg:mccfr}
 gives the loop each thread runs.
@@ -413,7 +432,8 @@ r_p(c)\leftarrow r_p(c)\cdot\max\big(\sigma_p(I_c,a),\,\phi_p\big),
 \end{equation}
 where $I_c$ is the information set $p$ would be in holding $c$, $\phi_p=0.01$ for the opponent
 and $0$ for the agent itself: the floor keeps a range from collapsing after an action the
-blueprint rarely takes. This is unsafe re-solving~\cite{brown2018}: it trusts the opponent's
+blueprint rarely takes. Solving the last round from such ranges is endgame
+solving~\cite{ganzfried2015endgame}; it is unsafe~\cite{brown2017safe}, because it trusts the opponent's
 range.
 
 The subgame is solved by discounted CFR~\cite{brown2019dcfr} ($\alpha=1.5$, $\beta=0$,
@@ -527,8 +547,11 @@ m(c)=\frac{v_F(c)-a(c)}{M(c)},\qquad M(c)=\sum_{c'\cap c=\emptyset}r_b(c'),
 \label{eq:margin}
 \end{equation}
 with a distribution $q$ over its hands set by regret matching on $m$; the agent faces the weights
-$q(c)/M(c)$ and so learns to make the largest margin as small as it can. The believed range
-$r_o$ then plays no part in the agent's strategy. In both gadgets the opponent's own subgame
+$q(c)/M(c)$ and so learns to make the largest margin as small as it can. Dividing the margin
+by $M(c)$ is our variant of the published gadget, which compares counterfactual margins without this
+normalization: ours compares what each hand gains per unit of the agent's weight against it, so
+hands the agent rarely meets count as much as common ones. We have not compared the two variants. With it
+the believed range $r_o$ plays no part in how the gadget picks the hands the agent faces. In both gadgets the opponent's own subgame
 strategy is averaged with weights $r_o$. Maxmargin is the default
 (Section~\ref{sec:results-safe-turn}).
 
@@ -594,14 +617,19 @@ F P + (1-F)\big(W'(P+2d-c)-d\big),
 \label{eq:lbr}
 \end{equation}
 where $F$ is the probability that the strategy folds and $W'$ the winning probability against
-the hands that do not fold. LBR uses the strategy's own bet sizes. Winning probabilities are
-exact on the river and the turn and sampled on earlier rounds.
+the hands that do not fold. LBR uses the strategy's own bet sizes, so it finds leaks only within
+the agent's betting abstraction; it cannot test the off-tree bets that hurt abstraction-based
+agents most (Section~\ref{sec:offtree}). Winning probabilities are exact on the river and the turn
+and estimated from 60 random run-outs on the flop.
 
 LBR's check-down valuation plays the preflop badly: allowed to deviate there, it loses money and
 hides later leaks. By default it therefore plays the strategy itself before the flop. To locate
-leaks we also let it deviate on \emph{one} round only and play the strategy everywhere else;
-since the strategy against itself breaks even, what LBR then wins is what that round alone
-gives away.
+leaks we also let it deviate on \emph{one} round only and play the strategy everywhere else.
+Since the strategy against itself breaks even, what this LBR wins is a lower bound on what a
+best response restricted to that round could win. The rounds do not add up: a best response that
+deviates on all three rounds can exploit interactions between them (Table~\ref{tab:streets}). A
+value near or below zero means only that this responder found no leak on that round, not that the
+round is sound.
 
 LBR draws each deal's cards from a random stream of its own, apart from the stream used for play.
 Two runs with the same seed therefore see the same deals whatever the strategies do, and two
@@ -637,9 +665,11 @@ threads' streams were exact copies of others shifted by a few draws, and they de
 same hands. The number of independent hands was much smaller than reported, margins were
 understated, and an LBR that never deviates appeared to win $17.7\pm4.6~\bbh$ across eight
 seeds. Hashing seed and index together before seeding removes the overlap; the same check then
-gives values scattered around zero (mean $-2.4$, each $\pm36$). We keep it as a test, together
-with a test that neighboring streams never repeat each other's output. Results in this article
-use the corrected generator.
+gives values scattered around zero (mean $-2.4$, each $\pm36$; pooled $-2.4\pm13$). The old
+margin of $\pm4.6$ is itself understated by the overlap, so the two margins are not like for like.
+We keep the check as a test, together
+with a test that neighboring streams never repeat each other's output. Every result and every
+strategy in this article was produced after the fix.
 
 % ============================================================================
 \section{Opponent Adaptation}
@@ -649,7 +679,7 @@ changes play only after the flop, only from information the whole table saw, and
 evidence says that leaving the blueprint pays. With no evidence it plays exactly as the blueprint.
 
 \subsection{Opponent Book}
-For each opponent the agent counts, over all observed hands, voluntary entries, preflop raises,
+For each opponent the agent counts, over all observed hands, how often it enters the pot voluntarily, preflop raises,
 postflop aggression and, from cards shown at showdown, how often postflop betting was a bluff.
 Folding is recorded \emph{by situation}: whether the opponent faced the first bet of a betting
 round or a raise, and the price of the bet, $c/(P+c)$ for a call of $c$ into a pot $P$, in three
@@ -703,6 +733,31 @@ six opponent types tested; we report the blueprint version here.
 % ============================================================================
 \section{Experiments}
 \label{sec:results}
+
+\begin{table}[t]
+\caption{Agent Configurations and the Experiments That Measure Them}
+\label{tab:configs}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\hline
+Stacks & Play & Measured in \\
+\hline
+100\,bb & Blueprint only & Tables~\ref{tab:streets}, \ref{tab:resolve} \\
+100\,bb & River re-solving (Expert) & Tables~\ref{tab:resolve}, \ref{tab:turn}, \ref{tab:deep}, \ref{tab:adapt}--\ref{tab:safety}; Sec.~\ref{sec:results-offtree} \\
+100\,bb & Unsafe turn and river search & Table~\ref{tab:turn} \\
+100\,bb & Safe turn and river search & Tables~\ref{tab:turn}, \ref{tab:compute} \\
+100\,bb & Expert with adaptation & Tables~\ref{tab:adapt}--\ref{tab:safety} \\
+200\,bb & River re-solving & Table~\ref{tab:deep} \\
+200\,bb & Safe turn and river search & Table~\ref{tab:slumbot} \\
+\hline
+\multicolumn{3}{@{}p{0.95\columnwidth}}{\footnotesize Every blueprint: 200 buckets per round,
+$6\times10^7$ iterations, except the shorter runs of Tables~\ref{tab:streets} and~\ref{tab:resolve}.
+Not measured: turn search or adaptation at 200\,bb with LBR, adaptation together with turn search,
+and any configuration other than the last against Slumbot.}
+\end{tabular}
+\end{table}
 
 \subsection{Solver Validation}
 Table~\ref{tab:validation} lists the checks against published values, and Fig.~\ref{fig:leduc}
@@ -759,7 +814,8 @@ $2\times10^7$ & $-10$ & 220 & 586 & 635 & $\pm75$ \\
 $6\times10^7$ & $-9$ & 190 & 736 & 793 & $\pm75$ \\
 \hline
 \multicolumn{6}{p{0.9\columnwidth}}{\footnotesize ``Postflop'' lets LBR deviate on the flop,
-turn and river. Margins are the largest 95\% interval in each row.}
+turn and river. Margins are the largest 95\% interval in each row; each cell's own interval is
+at most this wide. 100\,000 deals per value, seed 9.}
 \end{tabular}
 \end{table}
 
@@ -771,24 +827,28 @@ three after the flop) and plays the blueprint elsewhere. The river leak grows wi
 \label{fig:streets}
 \end{figure}
 
-The flop is close to unexploitable at every length. The turn leaks moderately. The river leaks
-most, and more the longer the strategy trains. Yet training is not failing: in the same
-abstraction family, a 20-million-iteration strategy beats a 2-million one head to head by
+LBR restricted to the flop finds no leak at any length. The turn leaks moderately. The river leaks
+most, and more the longer the strategy trains. Training still improves play within the abstraction, at least in the earlier 50-bucket
+abstraction where we measured it: a 20-million-iteration strategy beats a 2-million one head to head by
 $18.5\pm3.6$ and $13.5\pm3.6~\bbh$ (two seeds) and a 200\,000 one by $68.1\pm5.0~\bbh$, over
-400\,000 hands each\footnote{These matches used the earlier 50-bucket abstraction.}. Training
-sharpens play within the river buckets, and an opponent with exact cards punishes the
+400\,000 hands each. We have not repeated these matches with the 200-bucket strategies. Our reading is that training
+sharpens play within the river buckets, and an opponent who plays with its exact cards, not buckets, punishes the
 distinctions those buckets cannot draw: a river bucket measures strength against a random hand,
 which says little about strength against the narrow range an opponent holds after three rounds
-of betting. This matches the overfitting described in~\cite{johanson2011} and locates it.
+of betting. This matches the pattern described in~\cite{johanson2011}. Another explanation is
+not ruled out: longer training also changes play on earlier rounds, and with it the ranges that
+reach the river.
 
 \subsection{Fixing the River}
 Richer buckets were tried first. With opponent cluster hand strength~\cite{johanson2013}, a
 river hand is described by its probability of beating each of eight clusters of starting hands,
 and k-means on these vectors gives 200 buckets (flop and turn unchanged). River-only LBR was
 359, 635 and 695~\mbb{} at the three training lengths, no different from Table~\ref{tab:streets}
-within the margins, and still rising with training. The leak does not come from what a bucket
-knows, but from bucketing itself: every hand in a bucket must play alike, and an opponent with
-exact cards reads the lines training draws between buckets.
+within the margins, and still rising with training. For this one alternative at 200 buckets,
+describing a hand better did not help. Our reading is that the leak comes from bucketing itself:
+every hand in a bucket must play alike, and an opponent who plays with its
+exact cards reads the lines training draws between buckets. Other features and bucket counts
+remain untested.
 
 Re-solving removes it (Table~\ref{tab:resolve}). LBR that may deviate only on the river wins
 nothing measurable, and exploitability after the flop falls by more than half for the
@@ -808,28 +868,32 @@ $2\times10^6$ & $276\pm67$ & $-59\pm90$ & $479\pm75$ & $275\pm103$ \\
 $6\times10^7$ & $736\pm57$ & $7\pm64$ & $793\pm75$ & $332\pm58^{*}$ \\
 \hline
 \multicolumn{5}{p{0.9\columnwidth}}{\footnotesize 200 histogram buckets; re-solving with 200
-iterations; 100\,000 hands per value. $^{*}$Pooled over four runs, 280\,000 hands
-(Section~\ref{sec:results-turn}).}
+iterations; 100\,000 deals (200\,000 hands) per value. $^{*}$Pooled over four runs of
+50\,000, 50\,000, 20\,000 and 20\,000 deals (280\,000 hands; Section~\ref{sec:results-turn}).}
 \end{tabular}
 \end{table}
 
 \subsection{Searching From the Turn}
 \label{sec:results-turn}
 Table~\ref{tab:turn} compares river re-solving with turn and river re-solving on the same
-20\,000 deals. Turn search lowers LBR after the flop by $444\pm192$~\mbb{} deal by deal, a
-difference far outside its margin. On their own the two runs gave $513\pm154$ and
-$69\pm151$~\mbb.
+20\,000 deals. Safe turn search, the version the agent plays (Section~\ref{sec:results-safe-turn}),
+lowers LBR after the flop by $355\pm194$~\mbb{} deal by deal, and unsafe turn search by
+$444\pm192$; both differences are well outside their margins. On their own the runs gave $513\pm154$
+without turn search, $158\pm154$ with safe and $69\pm151$ with unsafe turn search.
 
 The baseline on these deals is high. River re-solving alone, the same strategy measured four
-times with two seeds and two ways of drawing deals, gave $243\pm97$, $325\pm98$, $395\pm154$ and
+times with two seeds and two versions of the code that draws deals, gave $243\pm97$, $325\pm98$, $395\pm154$ and
 $513\pm154$~\mbb. The values differ by about what sampling allows, and pooled they give
 $332\pm58$, the value in Table~\ref{tab:resolve}, which agrees with the Java LBR of
-Section~\ref{sec:results-safety}. The paired difference is therefore the reliable result; the
-level reached with turn search needs more deals to pin down.
+Section~\ref{sec:results-safety}. The 20\,000 deals of Table~\ref{tab:turn} are simply the first
+ones of seed 1, fixed before any of these runs, and their baseline turned out the highest of the
+four. Pairing removes the luck the runs share, so the paired difference is the reliable result, but
+on a deal set with a high baseline it may still be somewhat larger than on average; repeating it on
+a second deal set, and pinning down the level reached with turn search, needs more deals.
 
-Turn search is expensive. The run with it took 12.3~hours on twelve cores, about 10 core-seconds
-per hand of LBR, against 3.5~minutes without it; with the faster solver of
-Section~\ref{sec:turn-resolve} a deal costs 10.2 core-seconds instead of 19.5, and 116 of 120
+Turn search is expensive. The unsafe run took 12.3~hours on twelve cores, about 27 core-seconds
+per deal of LBR (13 per hand), against 3.5~minutes without turn search; with the faster solver of
+Section~\ref{sec:turn-resolve} the turn solves of a deal cost 10.2 core-seconds instead of 19.5, and 116 of 120
 deals re-run with it gave exactly the same result (the other four differ through rounding that
 changed a sampled action). The playing agent, written in Java, now has the same solver; trainer
 fixtures check that its solutions agree with the trainer's to $10^{-5}$. With 100 turn iterations
@@ -870,10 +934,10 @@ Unsafe re-solving exploits the believed absence of strong hands and lets those h
 ignores the believed range, most of all: twenty times less for the worst hand and about a quarter as much
 over the true range. The best-response pass of~(\ref{eq:allowed}) adds little: in the Java agent, run
 on the same threads as the solve, a safe turn decision takes 5.4~s, as long as an unsafe one.
-Safe re-solving is therefore the default. It costs no measurable strength: on the 20\,000 deals
+Safe re-solving is therefore the default. We found no measurable cost in strength: on the 20\,000 deals
 of Table~\ref{tab:turn}, LBR after the flop wins $158\pm154$~\mbb{} against safe turn search,
-$89\pm191$ more than against unsafe turn search deal by deal, a difference within its margin, and
-$355\pm194$ less than against river re-solving alone.
+$89\pm191$ more than against unsafe turn search deal by deal. The difference is within its margin,
+but a cost of up to about 280~\mbb{} cannot be ruled out at this sample size.
 
 \subsection{Bet Sizes Off the Tree}
 \label{sec:results-offtree}
@@ -912,11 +976,13 @@ iterations; 20\,000 deals (40\,000 hands), seed 1; turn solved with 100 iteratio
 \label{sec:results-deep}
 On the 200-big-blind tree, $6\times10^7$ iterations took 9 minutes on twelve cores and reached
 8.98 million information sets, against 3.08 million at 100 big blinds. Table~\ref{tab:deep} gives
-LBR by betting round with river re-solving, on 100\,000 deals. Every round is within error of the
-100-big-blind strategy: the flop is sound, the re-solved river is too, and the turn is again the
-largest leak. Exploitability after the flop is $395\pm105$~\mbb, against $332\pm58$ at 100 big
-blinds, a difference inside the margins. Doubling the stacks therefore costs no measurable
-strength, and the turn search of Section~\ref{sec:results-turn} addresses the leak that remains.
+LBR by betting round with river re-solving, on 100\,000 deals, for both depths. Every round
+is within error of the 100-big-blind strategy: LBR finds no leak on the flop or the re-solved
+river, and the turn is again the largest leak. Exploitability after the flop is $395\pm105$~\mbb,
+against $372\pm69$ at 100 big blinds, a difference of $23\pm126$ (independent strategies) that
+cannot be told from zero at this sample size. Over the whole game the deeper strategy loses more,
+$388\pm141$ against $138\pm94$, a difference of $250\pm169$ that is just outside its interval
+and that we have not investigated. The turn search of Section~\ref{sec:results-turn} addresses the leak that remains.
 
 \begin{table}[t]
 \caption{LBR Winnings (\mbb, 95\% Intervals) at 100 and 200 Big Blinds, by the Round on Which LBR
@@ -927,15 +993,15 @@ May Deviate; River Re-solving With 200 Iterations}
 \hline
 LBR deviates on & 100 big blinds & 200 big blinds \\
 \hline
-Preflop & -- & $-473\pm113$ \\
-Flop & $-9\pm60$ & $-16\pm88$ \\
-Turn & $190\pm56$ & $181\pm83$ \\
-River (re-solved) & $7\pm64$ & $-40\pm66$ \\
-After the flop & $332\pm58$ & $395\pm105$ \\
-Whole game & -- & $388\pm141$ \\
+Preflop & $-335\pm82$ & $-473\pm113$ \\
+Flop & $-44\pm60$ & $-16\pm88$ \\
+Turn & $208\pm56$ & $181\pm83$ \\
+River (re-solved) & $-42\pm46$ & $-40\pm66$ \\
+After the flop & $372\pm69$ & $395\pm105$ \\
+Whole game & $138\pm94$ & $388\pm141$ \\
 \hline
 \multicolumn{3}{p{0.9\columnwidth}}{\footnotesize 200 histogram buckets, $6\times10^7$
-iterations; 200 big blinds: 100\,000 deals, seed 1. LBR loses before the flop because its
+iterations; 100\,000 deals per value, seed 1, each column from one run. LBR loses before the flop because its
 check-down valuation plays that round badly (Section~\ref{sec:evaluation}).}
 \end{tabular}
 \end{table}
@@ -967,17 +1033,22 @@ built.
 
 \textbf{Result.} Table~\ref{tab:slumbot} and Fig.~\ref{fig:slumbot} give the match.
 Over 30\,000 hands the agent won $+40\pm183$~\mbb{} after the luck adjustment, and $-29\pm208$
-raw. The interval includes zero: the agent is level with Slumbot within the margin, and the match
-rules out only a loss of more than about 140~\mbb{} or a win of more than about 220. It cannot
+raw. The adjustment was fixed before this match: it had already been used for the first
+1\,000-hand match below. The interval includes zero, so the match is consistent with a level
+result, with a moderate loss and with a win of the size published agents report; it rules out
+only a loss of more than about 140~\mbb{} or a win of more than about 220. It cannot
 separate our agent from ReBeL ($+45$, $\pm5$ one standard deviation~\cite{brown2020}), Supremus
 ($+176\pm44$ one standard error, about $\pm86$ at 95\%, over 150\,000 hands~\cite{zarick2020}) or
 AlphaHoldem ($+112\pm16$ at 95\% over 100\,000 hands~\cite{zhao2022}), the other low-cost agent;
-all three lie inside our interval. By seat, the agent did better on the button ($+197\pm266$) than
-in the big blind ($-116\pm252$), where it acts first after the flop and its unsearched flop play
-matters most, but the difference ($313\pm366$) is within its margin. At most nine hands were cut
+all three lie inside our interval. By seat, the adjusted values differ ($+197\pm266$ on the
+button, $-116\pm252$ in the big blind), but Slumbot's own result is zero in expectation only over
+both seats, not within one, so the adjusted split by seat cannot be read; raw, the two seats are
+$+6\pm321$ and $-64\pm266$, no different. At most nine hands were cut
 off unfinished and are not counted: five by network failures, three when we paused the match, and
 one when Slumbot rejected an action from our client, an error we have not yet traced. The first
-eight are independent of the cards and bias nothing. The match is shorter than theirs, played at about 775 hands an hour over the public
+eight are independent of the cards and bias nothing; even if all nine had been lost at the full
+200 big blinds, the mean would move by at most 60~\mbb. The length of 30\,000 hands was set during
+the match by the time available, not by the running result. The match is shorter than theirs, played at about 775 hands an hour over the public
 interface, mostly spent in turn search. A first match of 1\,000 hands with the 100-big-blind
 blueprint, played at 200 big blinds, gave $-506\pm874$~\mbb{} adjusted ($-187\pm1118$ raw).
 
@@ -1044,9 +1115,15 @@ Turn decision & 5.4\,s (99th pct.\ 5.9\,s) & 1--33\,s per search \\
 River decision & 0.35\,s (99th pct.\ 0.45\,s) & \\
 Pace of play & & 20\,s per hand \\
 \hline
+\multicolumn{3}{@{}l}{\emph{Evaluation (ours)}} \\
+LBR, $10^5$ deals & 7--41 min & \\
+LBR, turn search & 12.3\,h / $2\cdot10^4$ deals & \\
+Slumbot, 30\,000 hands & about 39\,h & \\
+\hline
 \multicolumn{3}{p{0.9\columnwidth}}{\footnotesize Ours: Apple M3 Pro, abstraction plus
 $6\times10^7$ iterations; in play, safe turn search with 100 iterations and river search with
-200, decision times over 60 hands against the Solid bot (earlier rounds under 10\,ms). Pluribus
+200, decision times over 60 hands against the Solid bot (earlier rounds under 10\,ms).
+Evaluation: LBR with river re-solving, per value. Pluribus
 figures as published; its blueprint was refined by search during play.}
 \end{tabular}
 \end{table}
@@ -1059,7 +1136,9 @@ all with the same seed. Three are sound agents: Easy and Solid are rule-based; S
 estimates its equity by dealing out the unseen cards; Hard is Simulation with a bounded opponent
 model of its own. Four have deliberate flaws: Caller never folds; Maniac bets or raises 65\% of the
 time; Over-folder folds to any postflop bet without a strong hand; Chameleon alternates between
-over-folding and calling every 1\,500 decisions, to punish an agent that adapts.
+over-folding and calling every 1\,500 decisions on a fixed schedule; it does not watch the agent,
+so it tests whether stale notes cost money, not whether an opponent that models the agent can
+punish it.
 
 \begin{table}[t]
 \caption{Heads-Up Win Rates (\bbh, 95\% Intervals) of the Expert Agent With and Without
@@ -1082,11 +1161,15 @@ Hard (60\,000 hands) & $34\pm10$ & $17\pm12$ \\
 \end{tabular}
 \end{table}
 
-Against the three opponents with large flaws the layer multiplies the win rate: by 7.3 against
-Caller, 2.4 against Maniac and 4.2 against Chameleon, which switches style to punish adaptation.
+Against the three opponents with large flaws the layer multiplies the win rate: by $7.3\pm1.0$ against
+Caller, $2.4\pm0.4$ against Maniac and $4.2\pm0.8$ against Chameleon, whose style switches
+(95\% intervals by the delta method, the two matches treated as independent).
 Against the five others the two agents are within each other's intervals, except Hard, where the
 adaptive agent gives up about 17~\bbh: Hard's own adjustments move it away from the blueprint
-in ways our fold model reads, wrongly, as weakness. Both versions beat every opponent.
+in ways our fold model reads, wrongly, as weakness. Both versions beat every opponent. Against
+sound opponents the layer therefore gains nothing and, against one that adapts, costs about half
+the win. Table~\ref{tab:adapt} uses the seed on which the layer's settings were chosen; the
+held-out check below gives the same picture with slightly larger costs.
 
 The Over-folder result is worth noting. It folds too often, but the blueprint already exploits
 that by betting often; its fold rate per situation is close enough to the blueprint's own that the
@@ -1097,7 +1180,14 @@ Table~\ref{tab:tradeoff} shows the trade-off between exploitation and safety as 
 dead zone change. A cap of 0.15 already earns half the gain against Caller; raising it to 0.6
 without the dead zone gains a little more against weak opponents but halves the win against
 Over-folder and Solid and loses to Simulation ($-33\pm20$). The dead zone recovers all three at a
-small cost against the flawed opponents. Switching off single parts of the layer (tempering, fold
+small cost against the flawed opponents. These settings were chosen on these same matches
+(seed 21), and the Adaptive column of Table~\ref{tab:adapt} repeats the chosen row. Rerun
+unchanged on two fresh seeds (22 and 23, 40\,000 hands per opponent, 120\,000 against Hard),
+the layer multiplies the win rate by $6.9\pm0.6$ against Caller, $2.6\pm0.3$ against Maniac and
+$3.7\pm0.5$ against Chameleon, close to the tuning seed. It changes the win rate by $-5\pm10$
+against Solid and $-4\pm12$ against Easy, but by $-15\pm9$ against Over-folder and $-25\pm16$
+against Simulation, small losses that the tuning seed did not show, and by $-16\pm11$ against
+Hard, again about half the win. Switching off single parts of the layer (tempering, fold
 shifts, only aggressive or only passive deviations) changed results by less than their margins
 at 20\,000 hands, so we do not report those ablations separately.
 
@@ -1170,7 +1260,7 @@ not; it is the cost a stronger, observant opponent could collect.
 % ============================================================================
 \section{Limitations}
 \label{sec:limits}
-\textbf{Safety only on the turn.} The turn is re-solved safely, the river not: the river solver
+\textbf{Safety only on the turn.} The turn is re-solved safely but the river is not: the river solver
 trusts the ranges the turn solution implies. The allowed values $a(c)$ come from a best response
 over the blueprint's tree, while the subgame's river keeps only four actions, so the guarantee is
 approximate. LBR is not an attack built against unsafe re-solving, so with safe turn search it
@@ -1185,15 +1275,16 @@ reaches needs more deals, which take about 28 hours.
 our attacker (Section~\ref{sec:results-offtree}).
 
 \textbf{LBR is a lower bound.} It uses the strategy's own bet sizes and a check-down valuation;
-a full best response would win more.
+a full best response would win more, and leaks outside the betting abstraction are not measured.
 
 \textbf{Abstraction.} The river leak shows the limits of strength-against-random buckets; all
 results use one set of postflop bet sizes.
 
 \textbf{Synthetic opponents.} All opponents in Table~\ref{tab:adapt} were written by us, and four
-are extreme by design. Gains against people will be smaller. Chameleon tests one switching
+are extreme by design. Gains against people will be smaller. Chameleon tests one fixed switching
 pattern, not an adversary that models our agent, and against Hard, which does adapt, the layer
-costs about 17~\bbh.
+costs about 17~\bbh. No opponent in our tests watches the adaptation layer and exploits it; only
+LBR (Table~\ref{tab:safety}) measures that risk.
 
 \textbf{Informal safety.} The cap and the dead zone bound how often the adaptive agent leaves
 the blueprint, not its exploitability, which Table~\ref{tab:safety} shows is two to nine times the
@@ -1212,7 +1303,8 @@ most published agents, we have measured the blueprint with river re-solving
 (Section~\ref{sec:results-deep}) and played the full agent with turn search against Slumbot
 (Section~\ref{sec:results-slumbot}), but have not measured turn search or adaptation there with LBR.
 
-\textbf{Seeds.} Most results come from one seed.
+\textbf{Seeds.} Each configuration was trained once, and most tables use one evaluation seed;
+the spread between training runs is not measured.
 
 \textbf{Heads-up only.} The server seats up to six players, but every result here is heads-up,
 where an equilibrium guarantees not to lose on average; with more players it does not.
@@ -1224,9 +1316,20 @@ Strong poker agents can be used to cheat at online poker, which commercial sites
 agent runs only inside its own game on a local network, with no real money and no connection to
 any commercial site, and we do not provide one. Every match in this article is between programs;
 no person took part. The match against Slumbot used the public interface its author provides for
-playing it, one request at a time. The methods also apply to other settings with hidden information, such as
-negotiation and security, and the agent's low cost makes such research open to groups without
-large computing budgets.
+playing it, one request at a time.
+
+Low cost cuts both ways: an agent that trains in minutes on a laptop is also easier to misuse. We
+release the code and the commands that regenerate the strategies rather than the strategy files,
+but since regenerating them takes about twelve minutes, this protects little, and we do not claim
+otherwise. We judged that the research value of an open, reproducible pipeline, and the help it
+gives sites' bot detection to know what a cheap agent plays like, outweigh this residual risk. The
+software ships with no client for any commercial site.
+
+Two parts of the method do not depend on poker: a best response restricted to one stage of a
+sequential game, to locate where a strategy is exploitable, and the warning about seeding parallel
+generators. They should apply to other staged games with hidden information, such as multi-round
+negotiation or security games, wherever a per-stage best response can be computed; we have not
+tested them there.
 
 % ============================================================================
 \section{Conclusion}
@@ -1234,16 +1337,21 @@ large computing budgets.
 A consumer laptop trains a heads-up NLHE blueprint at about $2\times10^5$ iterations per second.
 Restricting local best response to one betting round turns a single exploitability number into a
 map of where a strategy is weak; for our strategies the map points at the river, whose leak grows
-as the strategy overfits its card abstraction. Richer buckets do not remove it; solving the river
+as the strategy grows more exploitable within its card abstraction. The one richer river
+abstraction we tried did not remove it; solving the river
 hand by hand during play does, and more than halves exploitability after the flop. Solving from
-the turn, over every river card, lowers it by a further $444\pm192$~\mbb, and with a Maxmargin
-gadget the turn solution keeps the hands a wrong belief leaves out close to their equilibrium
-values; the playing agent does both in about five seconds a decision. Careful seeding of parallel generators matters as
-much as the solver for trustworthy measurements. A bounded opponent model built from public
+the turn, over every river card and with a Maxmargin gadget, lowers it by a further
+$355\pm194$~\mbb{} on paired deals, and on a constructed subgame the gadget keeps the hands a wrong
+belief leaves out close to their equilibrium values; the playing agent does both in about five
+seconds a decision. Seeding parallel generators carelessly can make evaluation margins look
+several times smaller than they are. A bounded opponent model built from public
 information, which leaves the blueprint only when the evidence beats the blueprint's own
-behavior, multiplies win rates against flawed opponents and costs little against sound ones in
-play, but it makes the agent several times easier to exploit by an opponent who knows it. Against Slumbot, the agent is level within the margin of a 30\,000-hand match ($+40\pm183$~\mbb),
-on a laptop with no GPU. Next
+behavior, multiplies win rates against three strongly flawed opponents, gains nothing against
+the others and on fresh seeds loses a little to two of them, and loses part of the win against one
+that adapts, and it makes the agent several times
+easier to exploit by an opponent who knows it. Against Slumbot, a 30\,000-hand match gave
+$+40\pm183$~\mbb{} after a luck adjustment, too short to tell a level result from the wins of
+larger agents; the agent ran on a laptop with no GPU. Next
 steps are measuring the safe turn search with LBR over 100\,000 deals, search before the turn,
 more bet sizes on the flop, a restricted Nash response for a formal bound on adaptation, a longer
 match against Slumbot, and play against strong human players.
@@ -1278,6 +1386,18 @@ no-limit poker bots,'' in \emph{Proc. AAAI Workshop Comput. Poker Imperfect Inf.
 \bibitem{johanson2011} M. Johanson, K. Waugh, M. Bowling, and M. Zinkevich, ``Accelerating best
 response calculation in large extensive games,'' in \emph{Proc. 22nd Int. Joint Conf. Artif.
 Intell. (IJCAI)}, 2011, pp. 258--265.
+
+\bibitem{ganzfried2015endgame} S. Ganzfried and T. Sandholm, ``Endgame solving in large
+imperfect-information games,'' in \emph{Proc. Int. Conf. Auton. Agents Multiagent Syst. (AAMAS)},
+2015, pp. 37--45.
+
+\bibitem{salmon2011} J. K. Salmon, M. A. Moraes, R. O. Dror, and D. E. Shaw, ``Parallel random
+numbers: As easy as 1, 2, 3,'' in \emph{Proc. Int. Conf. High Perform. Comput. Netw. Storage Anal.
+(SC)}, 2011, pp. 1--12, doi: 10.1145/2063384.2063405.
+
+\bibitem{steele2014} G. L. Steele, Jr., D. Lea, and C. H. Flood, ``Fast splittable pseudorandom
+number generators,'' in \emph{Proc. ACM Int. Conf. Object Oriented Program. Syst. Lang. Appl.
+(OOPSLA)}, 2014, pp. 453--472, doi: 10.1145/2660193.2660195.
 
 \bibitem{zinkevich2007} M. Zinkevich, M. Johanson, M. Bowling, and C. Piccione, ``Regret
 minimization in games with incomplete information,'' in \emph{Adv. Neural Inf. Process. Syst.},
@@ -1414,10 +1534,6 @@ Auton. Agents Multiagent Syst. (AAMAS)}, 2024, pp. 2393--2395, doi: 10.65109/zpw
 \bibitem{recht2011} F. Niu, B. Recht, C. R\'{e}, and S. J. Wright, ``Hogwild!: A lock-free approach
 to parallelizing stochastic gradient descent,'' in \emph{Adv. Neural Inf. Process. Syst.},
 vol. 24, 2011, pp. 693--701.
-
-\bibitem{steele2014} G. L. Steele, Jr., D. Lea, and C. H. Flood, ``Fast splittable pseudorandom
-number generators,'' in \emph{Proc. ACM Int. Conf. Object Oriented Program. Syst. Lang. Appl.
-(OOPSLA)}, 2014, pp. 453--472, doi: 10.1145/2660193.2660195.
 
 \bibitem{lanctot2019} M. Lanctot \emph{et al.}, ``OpenSpiel: A framework for reinforcement learning in
 games,'' 2019, \emph{arXiv:1908.09453}.

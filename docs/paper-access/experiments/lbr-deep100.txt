@@ -1,0 +1,9 @@
+the strategy re-solves the river (200 iterations)
+runs/bp-h200-60000000.bin: 3079624 information sets
+LBR plays its best response only on the street named, and the strategy elsewhere:
+  preflop    -335 ±  82 mbb/hand  (736s)
+  flop        -44 ±  60 mbb/hand  (1179s)
+  turn        208 ±  56 mbb/hand  (1301s)
+  river       -42 ±  46 mbb/hand  (1983s)
+  postflop    372 ±  69 mbb/hand  (939s)
+  all         138 ±  94 mbb/hand  (355s)
