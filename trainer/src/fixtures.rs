@@ -199,6 +199,7 @@ pub fn fixtures(seed: u64) -> String {
         1,
         0,
         turn::Safety::Maxmargin,
+        None,
     );
     writeln!(out, "safeturn {:016x}", safe.exploitability([&range, &range], &four).to_bits()).unwrap();
     let mut nodes = vec![(root, path.clone())];

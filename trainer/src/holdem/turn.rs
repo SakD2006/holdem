@@ -28,6 +28,7 @@ use std::thread;
 use super::abstraction::all_combos;
 use super::eval::{score, Card};
 use super::game::{Holdem, HoldemState, ALL_IN, BIG_BLIND, CALL, FOLD, RAISE};
+use super::net::ValueNet;
 use super::play::strategy_or_call;
 use crate::game::{Actions, Game, InfoKey, Turn};
 use crate::solver::Policy;
@@ -59,6 +60,11 @@ enum Kind {
     /// The turn's betting is over: deal the river. The child is on the river.
     Deal {
         child: usize,
+    },
+    /// The turn's betting is over, no one is all-in, and a value network (`net`) values the rest
+    /// of the hand for a pot of `pot` big blinds.
+    Leaf {
+        pot: f32,
     },
 }
 
@@ -381,7 +387,7 @@ impl TurnSolution {
         let (r0, r1) = (r(0), r(1));
         let mut total = 0.0;
         for (me, mine, theirs) in [(0, &r0, &r1), (1, &r1, &r0)] {
-            let best = self.best_response(0, None, me, theirs, &hands);
+            let best = self.evaluate(0, None, me, theirs, &hands, true);
             total += best.iter().zip(mine.iter()).map(|(v, w)| *v as f64 * *w as f64).sum::<f64>();
         }
         let compatible = hands.compatible(&r1);
@@ -393,13 +399,33 @@ impl TurnSolution {
         }
     }
 
-    fn best_response(
+    /// Each player's counterfactual value of each pair of hole cards (by `combo_index`) at the
+    /// subgame's root when both play this solution's average strategy, in big blinds; 0 for hands
+    /// left out. Not normalized: a hand's value is summed over the opponent's weights.
+    pub fn values(&self, ranges: [&[f64]; 2], board: &[Card; 4]) -> [Vec<f32>; 2] {
+        let hands = Hands::new(board, |c| self.hand_of_combo[c].is_some());
+        let r = |p: usize| -> Vec<f32> { hands.combo.iter().map(|c| ranges[p][*c] as f32).collect() };
+        let reach = [r(0), r(1)];
+        std::array::from_fn(|me| {
+            let v = self.evaluate(0, None, me, &reach[1 - me], &hands, false);
+            let mut out = vec![0f32; 1326];
+            for (h, c) in hands.combo.iter().enumerate() {
+                out[*c] = v[h];
+            }
+            out
+        })
+    }
+
+    /// `me`'s value of each hand at node `at` against the opponent's average strategy, playing
+    /// the best response (`best`) or its own average strategy.
+    fn evaluate(
         &self,
         at: usize,
         river: Option<usize>,
         me: usize,
         opponent: &[f32],
         hands: &Hands,
+        best: bool,
     ) -> Vec<f32> {
         let node = &self.nodes[at];
         let n = hands.len();
@@ -416,35 +442,47 @@ impl TurnSolution {
             Kind::Deal { child } => {
                 let mut out = vec![0f32; n];
                 for r in 0..RIVERS {
-                    let v = self.best_response(*child, Some(r), me, &hands.on_river(r, opponent), hands);
+                    let v = self.evaluate(*child, Some(r), me, &hands.on_river(r, opponent), hands, best);
                     out.iter_mut().zip(v).for_each(|(o, x)| *o += x);
                 }
                 out.iter_mut().for_each(|o| *o /= RIVERS_PER_PAIR);
                 out
             }
+            Kind::Leaf { .. } => panic!("a solution with a value network has no river to evaluate"),
             Kind::Decision { player, actions, children } => {
-                if *player == me {
+                let table = match river {
+                    Some(r) => &self.rivers[r].tables[node.slot],
+                    None => &self.turn[node.slot],
+                };
+                if *player == me && best {
                     let mut best = vec![f32::NEG_INFINITY; n];
                     for &child in children {
                         for (b, v) in
-                            best.iter_mut().zip(self.best_response(child, river, me, opponent, hands))
+                            best.iter_mut().zip(self.evaluate(child, river, me, opponent, hands, true))
                         {
                             *b = b.max(v);
                         }
                     }
                     best
+                } else if *player == me {
+                    let averages: Vec<Vec<f64>> =
+                        (0..n).map(|h| table.average(actions.len(), n, h)).collect();
+                    let mut value = vec![0f32; n];
+                    for (a, &child) in children.iter().enumerate() {
+                        let v = self.evaluate(child, river, me, opponent, hands, false);
+                        for ((x, y), p) in value.iter_mut().zip(v).zip(&averages) {
+                            *x += p[a] as f32 * y;
+                        }
+                    }
+                    value
                 } else {
-                    let table = match river {
-                        Some(r) => &self.rivers[r].tables[node.slot],
-                        None => &self.turn[node.slot],
-                    };
                     let averages: Vec<Vec<f64>> =
                         (0..n).map(|h| table.average(actions.len(), n, h)).collect();
                     let mut value = vec![0f32; n];
                     for (a, &child) in children.iter().enumerate() {
                         let reach: Vec<f32> = (0..n).map(|h| opponent[h] * averages[h][a] as f32).collect();
                         for (v, x) in
-                            value.iter_mut().zip(self.best_response(child, river, me, &reach, hands))
+                            value.iter_mut().zip(self.evaluate(child, river, me, &reach, hands, best))
                         {
                             *v += x;
                         }
@@ -469,6 +507,33 @@ pub fn solve(
     threads: usize,
 ) -> TurnSolution {
     solve_with(game, root, board, ranges, iterations, threads, Discount::DEFAULT)
+}
+
+/// As `solve`, with the river valued by `net` (DeepStack's depth-limited solving) wherever the
+/// turn's betting ends with no one all-in, instead of solved card by card. A river after an
+/// all-in is still dealt and shown down exactly. The solution cannot be evaluated
+/// (`exploitability`, `values`): it has no river.
+pub fn solve_net(
+    game: &Holdem,
+    root: &HoldemState,
+    board: &[Card; 4],
+    ranges: [&[f64]; 2],
+    iterations: usize,
+    threads: usize,
+    net: &ValueNet,
+) -> TurnSolution {
+    solve_core(
+        game,
+        root,
+        board,
+        ranges,
+        iterations,
+        threads,
+        Discount::DEFAULT,
+        None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
+        HAND_FLOOR,
+        Some(net),
+    )
 }
 
 /// Discounted CFR's parameters (Brown and Sandholm, 2019): after iteration t, positive regrets
@@ -505,6 +570,35 @@ pub fn solve_with(
         threads,
         discount,
         None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
+        HAND_FLOOR,
+        None,
+    )
+}
+
+/// Solves the river for every river card from `root`, a state where the turn's betting is over
+/// (both players have checked or called, no one is all-in), with the subgame's river sizes
+/// (`river_actions`), for every hand: none is left out, however unlikely. The training data of
+/// the river value network (`value`) comes from these.
+pub fn solve_river_deal(
+    game: &Holdem,
+    root: &HoldemState,
+    board: &[Card; 4],
+    ranges: [&[f64]; 2],
+    iterations: usize,
+    threads: usize,
+) -> TurnSolution {
+    assert_eq!(root.street(), 3, "the turn's betting must be over");
+    solve_core(
+        game,
+        root,
+        board,
+        ranges,
+        iterations,
+        threads,
+        Discount::DEFAULT,
+        None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
+        0.0,
+        None,
     )
 }
 
@@ -530,6 +624,7 @@ pub fn solve_safe<P: Policy>(
     threads: usize,
     opponent: usize,
     safety: Safety,
+    net: Option<&ValueNet>,
 ) -> TurnSolution {
     let values = |hands: &Hands, bot_reach: &[f32]| {
         blueprint_values(game, policy, root, board, hands, 1 - opponent, bot_reach)
@@ -543,6 +638,8 @@ pub fn solve_safe<P: Policy>(
         threads,
         Discount::DEFAULT,
         Some((opponent, safety, values)),
+        HAND_FLOOR,
+        net,
     )
 }
 
@@ -752,15 +849,22 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
     threads: usize,
     discount: Discount,
     alternative: Option<(usize, Safety, F)>,
+    hand_floor: f64,
+    net: Option<&ValueNet>,
 ) -> TurnSolution {
-    assert_eq!(root.street(), 2, "turn re-solving starts on the turn");
+    // On the turn before anyone acts, or (for `solve_river_deal`) when the turn's betting is over
+    // and the river is still to come.
+    assert!(
+        root.street() == 2 || (root.street() == 3 && root.street_bet(0) == 0 && root.street_bet(1) == 0),
+        "turn re-solving starts on the turn"
+    );
     // Hands neither player holds to any real degree change little; leaving them out makes the
     // vectors shorter.
-    let floor: [f64; 2] = std::array::from_fn(|p| HAND_FLOOR * ranges[p].iter().copied().fold(0.0, f64::max));
+    let floor: [f64; 2] = std::array::from_fn(|p| hand_floor * ranges[p].iter().copied().fold(0.0, f64::max));
     let hands = Hands::new(board, |c| ranges[0][c] > floor[0] || ranges[1][c] > floor[1]);
     let n = hands.len();
     let mut tree =
-        Tree { nodes: Vec::new(), index: HashMap::new(), turn: Vec::new(), river: Vec::new(), deals: 0 };
+        Tree { nodes: Vec::new(), index: HashMap::new(), turn: Vec::new(), river: Vec::new(), deals: 0, net: net.is_some() };
     tree.build(game, root, false);
     let decisions = tree.turn.len() + tree.river.len();
     let mut hand_of_combo = vec![None; 1326];
@@ -773,7 +877,13 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
     let rivers: Vec<Mutex<RiverStore>> = (0..RIVERS)
         .map(|_| Mutex::new(RiverStore { tables: tree.river.iter().map(|&a| Table::new(a, n)).collect() }))
         .collect();
-    let walker = Walker { nodes: &tree.nodes, hands: &hands, threads: threads.max(1), deals: tree.deals };
+    let leaf = net.map(|net| {
+        assert_eq!(net.buckets, game.bucketer().sizes()[2], "the network's buckets are not the game's turn buckets");
+        let by_combo = game.bucketer().range_buckets(board);
+        NetLeaf { net, bucket: hands.combo.iter().map(|c| by_combo[*c] as usize).collect() }
+    });
+    let walker =
+        Walker { nodes: &tree.nodes, hands: &hands, threads: threads.max(1), deals: tree.deals, leaf: leaf.as_ref() };
     let mut gadget = alternative.map(|(player, safety, values)| Gadget {
         player,
         safety,
@@ -860,6 +970,8 @@ struct Tree {
     turn: Vec<usize>,
     river: Vec<usize>,
     deals: usize,
+    /// Whether the river is left to a value network where no one is all-in.
+    net: bool,
 }
 
 impl Tree {
@@ -867,6 +979,10 @@ impl Tree {
         let bb = BIG_BLIND as f32;
         let at = self.nodes.len();
         let all_in_showdown = matches!(game.turn(state), Turn::Terminal) && state.folder().is_none();
+        if !river && self.net && state.street() == 3 {
+            self.nodes.push(Node { kind: Kind::Leaf { pot: state.pot() as f32 / bb }, slot: 0 });
+            return at;
+        }
         if !river && (state.street() == 3 || all_in_showdown) {
             self.nodes.push(Node { kind: Kind::Deal { child: 0 }, slot: self.deals });
             self.deals += 1;
@@ -967,6 +1083,43 @@ struct Walker<'a> {
     hands: &'a Hands,
     threads: usize,
     deals: usize,
+    leaf: Option<&'a NetLeaf<'a>>,
+}
+
+/// A value network and the turn bucket of each of the subgame's hands.
+struct NetLeaf<'a> {
+    net: &'a ValueNet,
+    bucket: Vec<usize>,
+}
+
+impl NetLeaf<'_> {
+    /// `traverser`'s counterfactual value of each hand at a leaf with a pot of `pot` big blinds.
+    fn values(&self, pot: f32, traverser: usize, own: &[f32], opponent: &[f32]) -> Vec<f32> {
+        let buckets = self.net.buckets;
+        // Each range by bucket, adding up to 1. A range with no weight left counts its hands
+        // evenly: its values still matter to the regrets.
+        let by_bucket = |weights: &[f32]| -> (Vec<f32>, f32) {
+            let total: f32 = weights.iter().sum();
+            let mut out = vec![0f32; buckets];
+            if total > 0.0 {
+                for (w, &b) in weights.iter().zip(&self.bucket) {
+                    out[b] += w / total;
+                }
+            } else {
+                let even = 1.0 / weights.len() as f32;
+                for &b in &self.bucket {
+                    out[b] += even;
+                }
+            }
+            (out, total)
+        };
+        let (mine, _) = by_bucket(own);
+        let (theirs, opponent_total) = by_bucket(opponent);
+        let ranges = if traverser == 0 { [&mine[..], &theirs[..]] } else { [&theirs[..], &mine[..]] };
+        let values = self.net.values(pot, ranges);
+        let scale = pot * opponent_total;
+        self.bucket.iter().map(|&b| values[traverser][b] * scale).collect()
+    }
 }
 
 /// What each river card's walk returned at each deal: `dealt[r][deal]`, empty where no weight
@@ -1032,7 +1185,7 @@ impl Walker<'_> {
                     }
                 }
             }
-            Kind::Fold { .. } | Kind::Showdown { .. } => {}
+            Kind::Fold { .. } | Kind::Showdown { .. } | Kind::Leaf { .. } => {}
         }
     }
 
@@ -1059,6 +1212,7 @@ impl Walker<'_> {
                 v
             }
             Kind::Showdown { .. } => unreachable!("showdowns are on the river"),
+            Kind::Leaf { pot } => self.leaf.expect("a leaf needs a network").values(*pot, traverser, own, opponent),
             Kind::Deal { .. } => {
                 // Added in card order, so the sum is the same on any number of threads.
                 let mut out = vec![0f32; n];
@@ -1105,7 +1259,7 @@ impl Walker<'_> {
                 v.iter_mut().for_each(|x| *x *= stake);
                 v
             }
-            Kind::Deal { .. } => unreachable!("the river is dealt once"),
+            Kind::Deal { .. } | Kind::Leaf { .. } => unreachable!("the river is dealt once"),
             Kind::Decision { player, children, .. } => {
                 let mut table = std::mem::replace(&mut store.tables[node.slot], Table::empty());
                 let value = decide(&mut table, *player, traverser, children, own, opponent, |c, o, p| {
@@ -1284,7 +1438,7 @@ mod safety {
     ) -> (f64, f64) {
         let hands = Hands::new(board, |c| solution.hand_of_combo[c].is_some());
         let bot: Vec<f32> = hands.combo.iter().map(|&c| bot_range[c] as f32).collect();
-        let best = solution.best_response(0, None, 0, &bot, &hands);
+        let best = solution.evaluate(0, None, 0, &bot, &hands, true);
         let mass = hands.compatible(&bot);
         let (mut worst, mut total, mut weight) = (f64::MIN, 0f64, 0f64);
         for (h, &c) in hands.combo.iter().enumerate() {
@@ -1300,7 +1454,37 @@ mod safety {
     pub(super) fn best_values(solution: &TurnSolution, board: &[Card; 4], bot_range: &[f64]) -> Vec<f32> {
         let hands = Hands::new(board, |c| solution.hand_of_combo[c].is_some());
         let bot: Vec<f32> = hands.combo.iter().map(|&c| bot_range[c] as f32).collect();
-        solution.best_response(0, None, 0, &bot, &hands)
+        solution.evaluate(0, None, 0, &bot, &hands, true)
+    }
+
+    #[test]
+    fn a_turn_search_with_a_value_network_gives_strategies_and_ignores_threads() {
+        let (game, root, board, _, real, bot) = setup();
+        let buckets = game.bucketer().sizes()[2];
+        let inputs = 1 + 2 * buckets;
+        let (hidden, outputs) = (8, 2 * buckets);
+        let w1: Vec<f32> = (0..inputs * hidden).map(|k| ((k * 37 % 19) as f32 - 9.0) / 20.0).collect();
+        let w2: Vec<f32> = (0..hidden * outputs).map(|k| ((k * 11 % 13) as f32 - 6.0) / 10.0).collect();
+        let path = std::env::temp_dir().join(format!("turn-net-{}.bin", std::process::id()));
+        crate::holdem::net::tests::write(
+            &path,
+            buckets,
+            100.0,
+            &[(inputs, hidden, Some(0.25), w1, vec![0.1; hidden]), (hidden, outputs, None, w2, vec![0.0; outputs])],
+        );
+        let net = ValueNet::load(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let ranges: [&[f64]; 2] = [&real, &bot];
+        let one = solve_net(&game, &root, &board, ranges, 30, 1, &net);
+        let four = solve_net(&game, &root, &board, ranges, 30, 4, &net);
+        assert!(one.nodes.iter().any(|n| matches!(n.kind, Kind::Leaf { .. })));
+        for combo in [all_combos().iter().position(|h| *h == [48, 49]).unwrap(), 1] {
+            let (a, b) = (one.probs(&game, &root, combo), four.probs(&game, &root, combo));
+            if let (Some(a), Some(b)) = (a, b) {
+                assert!((a.iter().sum::<f64>() - 1.0).abs() < 1e-6);
+                assert_eq!(a, b);
+            }
+        }
     }
 
     pub(super) fn setup() -> (Holdem, HoldemState, [Card; 4], Vec<f64>, Vec<f64>, Vec<f64>) {
@@ -1351,6 +1535,8 @@ mod safety {
             threads,
             Discount::DEFAULT,
             Some((0, Safety::Maxmargin, move |_: &Hands, _: &[f32]| given)),
+            HAND_FLOOR,
+            None,
         );
         let (unsafe_worst, unsafe_total) = excess(&unsafe_, &board, &bot, &allowed, &real);
         let (safe_worst, safe_total) = excess(&safe, &board, &bot, &allowed, &real);
@@ -1385,6 +1571,8 @@ mod safety {
                     threads,
                     Discount::DEFAULT,
                     Some((0, safety, move |_: &Hands, _: &[f32]| given)),
+                    HAND_FLOOR,
+                    None,
                 );
                 let (sw, st) = excess(&safe, &board, &bot, &allowed, &real);
                 println!(

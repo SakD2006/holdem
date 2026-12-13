@@ -81,6 +81,9 @@ python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-50.bin --blueprint runs/bp.bin)   # strength: LBR, lower is better
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200)   # with river re-solving
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200 --resolve-turn 100 --per-deal runs/x.txt)   # with turn search too; compare runs deal by deal with py/paired.py
+(cd trainer && cargo run --release -- river-data --abstraction runs/abstraction-h500.bin --out runs/rv-0.bin --samples 20000)   # solved river situations to train a value network (~4 h)
+(cd trainer && .venv/bin/python py/value_net.py --data runs/rv-0.bin --out runs/river-net.bin)   # train it (needs torch and numpy in trainer/.venv)
+(cd trainer && cargo run --release -- net-check --abstraction runs/abstraction-h500.bin --net runs/river-net.bin --samples 100)   # turn search with the network against exact turn search
 java -cp poker-common/target/classes:poker-engine/target/classes:poker-engine/target/test-classes \
      com.saksham.poker.engine.hand.EngineConsoleDemo            # print one random hand (after test-compile)
 ./mvnw verify -DexcludedTags=                                   # also run tests tagged db and perf

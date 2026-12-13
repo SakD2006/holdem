@@ -27,7 +27,7 @@ use std::time::Instant;
 use holdem_trainer::game::Game;
 use holdem_trainer::games::{Kuhn, Leduc};
 use holdem_trainer::holdem::abstraction::{Abstraction, Bucketer, BuildOptions, CategoryBuckets};
-use holdem_trainer::holdem::abstraction::{Method, RiverMethod};
+use holdem_trainer::holdem::abstraction::{Method, RiverMethod, MAX_BUCKETS};
 use holdem_trainer::holdem::game::{Holdem, Tree};
 use holdem_trainer::holdem::lbr::{local_best_response, per_deal, summarize, LbrOptions};
 use holdem_trainer::holdem::play::{duel, CallingStation, TableAgent};
@@ -47,9 +47,21 @@ const USAGE: &str = "usage:
                  [--lbr-deals L] [--seed S] [--threads T] [--table-bits B] [--epoch E] [--save FILE]
   trainer lbr --abstraction FILE|categories --blueprint FILE [--deals D] [--seed S] [--threads T]
               [--by-street yes] [--streets flop,turn,river] [--resolve-river N] [--resolve-turn N]
-              [--safe-turn yes] [--per-deal FILE]
+              [--resolve-flop N] [--flop-continuations K] [--flop-rivers R] [--flop-batch B]
+              [--safe-turn yes] [--turn-net FILE] [--per-deal FILE]
   trainer duel --abstraction FILE|categories --a FILE --b FILE [--deals D] [--seed S]
-  trainer fixtures --out FILE   (examples the Java port in poker-ai must reproduce)";
+  trainer fixtures --out FILE   (examples the Java port in poker-ai must reproduce)
+  trainer equity --in FILE --out FILE [--threads T]
+                 (lines \"ours(2) theirs(2) board(0-5)\" -> exact equity before the flop and per street)
+  trainer river-data --abstraction FILE --out FILE [--samples N] [--start I] [--iterations K]
+              [--tree deep|shallow] [--threads T] [--seed S]
+                 (solved situations at the end of the turn, to train a river value network)
+  trainer river-features --abstraction FILE --out FILE [--samples N] [--start I] [--bands 100]
+              [--tree deep|shallow] [--threads T] [--seed S]
+                 (each river-data situation's ranges by strength band, rebuilt from the seed)
+  trainer net-check --abstraction FILE --net FILE [--samples N] [--iterations K] [--tree deep|shallow]
+              [--threads T] [--seed S]
+                 (turn search with the river network against exact turn search, situation by situation)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -77,6 +89,18 @@ fn run(args: &[String]) -> Result<(), String> {
     if command == "duel" {
         return duel_blueprints(&options);
     }
+    if command == "equity" {
+        return equities(&options);
+    }
+    if command == "river-data" {
+        return river_data(&options);
+    }
+    if command == "river-features" {
+        return river_features(&options);
+    }
+    if command == "net-check" {
+        return net_check(&options);
+    }
     if command == "fixtures" {
         let out = options.get("out").ok_or("--out is required")?;
         let mut file = create(out)?;
@@ -94,6 +118,117 @@ fn run(args: &[String]) -> Result<(), String> {
         (_, "kuhn" | "leduc") => Err(format!("unknown command: {command}")),
         _ => Err(format!("unknown game: {game}")),
     }
+}
+
+/// Exact equities for a list of hands, one line in, one line out: the equity of the first two cards
+/// against the next two before the flop and after each board card given.
+fn equities(options: &HashMap<String, String>) -> Result<(), String> {
+    use holdem_trainer::holdem::equity::by_street_all;
+    use holdem_trainer::holdem::eval::parse;
+    let input = options.get("in").ok_or("--in is required")?;
+    let out = options.get("out").ok_or("--out is required")?;
+    let text = fs::read_to_string(input).map_err(|e| format!("could not read {input}: {e}"))?;
+    let mut hands = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let cards = parse(line);
+        if cards.len() < 4 || cards.len() > 9 || (5..7).contains(&cards.len()) {
+            return Err(format!("line {}: expected 4, 7, 8 or 9 cards", n + 1));
+        }
+        hands.push(([cards[0], cards[1]], [cards[2], cards[3]], cards[4..].to_vec()));
+    }
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
+    let started = Instant::now();
+    let results = by_street_all(&hands, number(options, "threads", cores)? as usize);
+    let mut file = BufWriter::new(create(out)?);
+    for r in results {
+        let line: Vec<String> = r.iter().map(|e| format!("{e:.9}")).collect();
+        writeln!(file, "{}", line.join(" ")).map_err(io)?;
+    }
+    eprintln!("{} hands in {:.0}s, written to {out}", hands.len(), started.elapsed().as_secs_f64());
+    Ok(())
+}
+
+fn river_data(options: &HashMap<String, String>) -> Result<(), String> {
+    use holdem_trainer::holdem::value::{generate, DataOptions};
+    let source = options.get("abstraction").ok_or("--abstraction is required")?;
+    let out = options.get("out").ok_or("--out is required")?;
+    let abstraction =
+        Arc::new(Abstraction::load(Path::new(source)).map_err(|e| format!("could not read {source}: {e}"))?);
+    let tree_name = options.get("tree").map_or("deep", String::as_str);
+    let tree = Tree::by_name(tree_name).ok_or(format!("unknown tree {tree_name}: use shallow or deep"))?;
+    let game = Holdem::with_tree(abstraction, tree);
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
+    let data = DataOptions {
+        start: number(options, "start", 0)? as usize,
+        samples: number(options, "samples", 1000)? as usize,
+        iterations: number(options, "iterations", 300)? as usize,
+        threads: number(options, "threads", cores)? as usize,
+        seed: number(options, "seed", 1)?,
+    };
+    let started = Instant::now();
+    generate(&game, &data, Path::new(out), |line| eprintln!("{line}")).map_err(io)?;
+    eprintln!("{} situations in {:.0}s, written to {out}", data.samples, started.elapsed().as_secs_f64());
+    Ok(())
+}
+
+fn river_features(options: &HashMap<String, String>) -> Result<(), String> {
+    let source = options.get("abstraction").ok_or("--abstraction is required")?;
+    let out = options.get("out").ok_or("--out is required")?;
+    let abstraction =
+        Arc::new(Abstraction::load(Path::new(source)).map_err(|e| format!("could not read {source}: {e}"))?);
+    let tree_name = options.get("tree").map_or("deep", String::as_str);
+    let tree = Tree::by_name(tree_name).ok_or(format!("unknown tree {tree_name}: use shallow or deep"))?;
+    let game = Holdem::with_tree(abstraction, tree);
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
+    holdem_trainer::holdem::value::write_features(
+        &game,
+        number(options, "start", 0)? as usize,
+        number(options, "samples", 1000)? as usize,
+        number(options, "seed", 1)?,
+        number(options, "bands", 100)? as usize,
+        number(options, "threads", cores)? as usize,
+        Path::new(out),
+    )
+    .map_err(io)
+}
+
+fn net_check(options: &HashMap<String, String>) -> Result<(), String> {
+    use holdem_trainer::holdem::net::ValueNet;
+    use holdem_trainer::holdem::value::check_turn;
+    let source = options.get("abstraction").ok_or("--abstraction is required")?;
+    let net_path = options.get("net").ok_or("--net is required")?;
+    let abstraction =
+        Arc::new(Abstraction::load(Path::new(source)).map_err(|e| format!("could not read {source}: {e}"))?);
+    let net = ValueNet::load(Path::new(net_path)).map_err(|e| format!("could not read {net_path}: {e}"))?;
+    let tree_name = options.get("tree").map_or("deep", String::as_str);
+    let tree = Tree::by_name(tree_name).ok_or(format!("unknown tree {tree_name}: use shallow or deep"))?;
+    let game = Holdem::with_tree(abstraction, tree);
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
+    let samples = number(options, "samples", 100)? as usize;
+    let iterations = number(options, "iterations", 100)? as usize;
+    let threads = number(options, "threads", cores)? as usize;
+    let seed = number(options, "seed", 7)?;
+    println!("index pot_bb distance_net distance_exact seconds_net seconds_exact");
+    let (mut net_sum, mut exact_sum, mut net_time, mut exact_time) = (0.0, 0.0, 0.0, 0.0);
+    for i in 0..samples {
+        let c = check_turn(&game, &net, i, seed, iterations, threads);
+        println!("{i} {:.1} {:.4} {:.4} {:.2} {:.2}", c.pot, c.net, c.exact, c.net_seconds, c.exact_seconds);
+        net_sum += c.net;
+        exact_sum += c.exact;
+        net_time += c.net_seconds;
+        exact_time += c.exact_seconds;
+    }
+    let n = samples as f64;
+    eprintln!(
+        "mean distance from the reference ({} iterations, exact): network {:.4}, exact {:.4}; \
+         time per solve: network {:.2}s, exact {:.2}s",
+        2 * iterations,
+        net_sum / n,
+        exact_sum / n,
+        net_time / n,
+        exact_time / n
+    );
+    Ok(())
 }
 
 fn parse_options(args: &[String]) -> Result<HashMap<String, String>, String> {
@@ -119,8 +254,8 @@ fn number(options: &HashMap<String, String>, name: &str, default: u64) -> Result
 fn build_abstraction(options: &HashMap<String, String>) -> Result<(), String> {
     let out = options.get("out").ok_or("--out is required")?;
     let buckets = number(options, "buckets", 50)? as usize;
-    if !(2..=255).contains(&buckets) {
-        return Err("--buckets must be between 2 and 255".into());
+    if !(2..=MAX_BUCKETS).contains(&buckets) {
+        return Err(format!("--buckets must be between 2 and {MAX_BUCKETS}"));
     }
     let method = match options.get("method").map(String::as_str).unwrap_or("histogram") {
         "histogram" => Method::Histogram,
@@ -269,7 +404,17 @@ fn measure_lbr(options: &HashMap<String, String>) -> Result<(), String> {
     );
     lbr_options.resolve_iterations = number(options, "resolve-river", 0)? as usize;
     lbr_options.turn_iterations = number(options, "resolve-turn", 0)? as usize;
+    lbr_options.flop.iterations = number(options, "resolve-flop", 0)? as usize;
+    lbr_options.flop.continuations = number(options, "flop-continuations", 4)? as usize;
+    lbr_options.flop.rivers_per_turn = number(options, "flop-rivers", 2)? as usize;
+    lbr_options.flop.batch = number(options, "flop-batch", 1)? as usize;
+    lbr_options.flop.seed = number(options, "seed", 1)?;
     lbr_options.safe_turn = options.get("safe-turn").map(String::as_str) == Some("yes");
+    if let Some(path) = options.get("turn-net") {
+        let net = holdem_trainer::holdem::net::ValueNet::load(Path::new(path))
+            .map_err(|e| format!("could not read {path}: {e}"))?;
+        lbr_options.turn_net = Some(Arc::new(net));
+    }
     if let Some(list) = options.get("streets") {
         // Which streets LBR deviates on, e.g. `river` or `flop,turn,river`.
         let names = ["preflop", "flop", "turn", "river"];

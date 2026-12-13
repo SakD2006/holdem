@@ -22,9 +22,11 @@ use std::thread;
 
 use super::abstraction::{all_combos, combo_index, deal};
 use super::eval::{score, Card};
+use super::flop::{self, FlopOptions, FlopSolution};
 use super::game::{Holdem, HoldemState, FOLD};
 use super::play::{strategy_or_call, MatchResult};
 use super::resolve::{self, RiverSolution};
+use super::net::ValueNet;
 use super::turn::{self, Safety, TurnSolution};
 use crate::game::{Action, Game, Turn};
 use crate::rng::Rng;
@@ -52,6 +54,12 @@ pub struct LbrOptions {
     /// Whether the turn is re-solved safely (`turn::solve_safe`, Maxmargin), trusting nothing
     /// about LBR's range.
     pub safe_turn: bool,
+    /// If given, the turn search values the river with this network instead of solving it
+    /// (`turn::solve_net`).
+    pub turn_net: Option<std::sync::Arc<ValueNet>>,
+    /// If `iterations` is above zero, the strategy also searches the flop (see `flop`, a
+    /// depth-limited prototype); the turn and river ranges then follow from its solution.
+    pub flop: FlopOptions,
 }
 
 impl LbrOptions {
@@ -67,6 +75,8 @@ impl LbrOptions {
             resolve_iterations: 0,
             turn_iterations: 0,
             safe_turn: false,
+            turn_net: None,
+            flop: FlopOptions { iterations: 0, ..FlopOptions::default() },
         }
     }
 }
@@ -135,6 +145,7 @@ const OPPONENT_FLOOR: f64 = 0.01;
 struct Strategy<'a, P: Policy> {
     game: &'a Holdem,
     policy: &'a P,
+    flop: Option<FlopSolution>,
     turn: Option<TurnSolution>,
     river: Option<RiverSolution>,
 }
@@ -147,7 +158,10 @@ impl<P: Policy> Strategy<'_, P> {
         if let Some(probs) = self.river.as_ref().and_then(|r| r.probs(self.game, state, combo)) {
             return Some(probs);
         }
-        self.turn.as_ref().and_then(|t| t.probs(self.game, state, combo))
+        if let Some(probs) = self.turn.as_ref().and_then(|t| t.probs(self.game, state, combo)) {
+            return Some(probs);
+        }
+        self.flop.as_ref().and_then(|f| f.probs(self.game, state, combo))
     }
 
     fn chance_per_hand(
@@ -221,8 +235,9 @@ fn play<P: Policy>(
     // The public ranges the strategy's re-solver starts from: each seat's hands as the
     // blueprint would have played them, using nobody's private cards.
     let mut public: [Vec<f64>; 2] = [vec![1.0; combos.len()], vec![1.0; combos.len()]];
-    let mut strategy = Strategy { game, policy, turn: None, river: None };
-    let follow_ranges = options.resolve_iterations > 0 || options.turn_iterations > 0;
+    let mut strategy = Strategy { game, policy, flop: None, turn: None, river: None };
+    let follow_ranges =
+        options.resolve_iterations > 0 || options.turn_iterations > 0 || options.flop.iterations > 0;
     let mut state = game.deal(holes, board);
     let mut street = usize::MAX;
     let mut buckets: Vec<u16> = Vec::new();
@@ -244,6 +259,11 @@ fn play<P: Policy>(
                 }
             }
             buckets = game.bucketer().range_buckets(visible);
+            if street == 1 && options.flop.iterations > 0 {
+                let ranges: [&[f64]; 2] = [&public[0], &public[1]];
+                let three = [board[0], board[1], board[2]];
+                strategy.flop = Some(flop::solve(game, policy, &state, &three, ranges, them, &options.flop));
+            }
             if street == 2 && options.turn_iterations > 0 {
                 let ranges: [&[f64]; 2] = [&public[0], &public[1]];
                 let four = [board[0], board[1], board[2], board[3]];
@@ -258,7 +278,10 @@ fn play<P: Policy>(
                         1,
                         lbr_seat,
                         Safety::Maxmargin,
+                        options.turn_net.as_deref(),
                     )
+                } else if let Some(net) = &options.turn_net {
+                    turn::solve_net(game, &state, &four, ranges, options.turn_iterations, 1, net)
                 } else {
                     turn::solve(game, &state, &four, ranges, options.turn_iterations, 1)
                 });

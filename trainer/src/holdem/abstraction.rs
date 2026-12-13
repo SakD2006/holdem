@@ -24,7 +24,12 @@ use crate::rng::Rng;
 
 pub const PREFLOP_BUCKETS: usize = 169;
 const MAGIC: &[u8; 8] = b"HOLDEMAB";
-const VERSION: u32 = 2;
+/// Version 3 stores flop and turn buckets in two bytes each (more than 256 buckets). Files with
+/// at most 256 buckets per street are still written as version 2, which the Java bot reads.
+const VERSION: u32 = 3;
+/// Most buckets a street may have: bucket numbers sit in 12 bits of an information-set key
+/// (see `Holdem::info_key_with_bucket`).
+pub const MAX_BUCKETS: usize = 4096;
 
 /// How flop and turn hands are put in buckets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,7 +102,7 @@ impl Default for BuildOptions {
 /// Buckets for every canonical deal of one street, sorted by key.
 struct KeyTable {
     keys: Vec<u64>,
-    buckets: Vec<u8>,
+    buckets: Vec<u16>,
 }
 
 impl KeyTable {
@@ -334,8 +339,10 @@ impl Abstraction {
             std::fs::create_dir_all(folder)?;
         }
         let mut out = BufWriter::new(File::create(path)?);
+        let wide = self.buckets[1..3].iter().any(|&b| b > 256);
+        let version: u32 = if wide { 3 } else { 2 };
         out.write_all(MAGIC)?;
-        out.write_all(&VERSION.to_le_bytes())?;
+        out.write_all(&version.to_le_bytes())?;
         for b in self.buckets {
             out.write_all(&(b as u32).to_le_bytes())?;
         }
@@ -344,7 +351,14 @@ impl Abstraction {
             for k in &table.keys {
                 out.write_all(&k.to_le_bytes())?;
             }
-            out.write_all(&table.buckets)?;
+            if wide {
+                for b in &table.buckets {
+                    out.write_all(&b.to_le_bytes())?;
+                }
+            } else {
+                let narrow: Vec<u8> = table.buckets.iter().map(|&b| b as u8).collect();
+                out.write_all(&narrow)?;
+            }
         }
         match &self.river {
             River::Strength(edges) => {
@@ -368,7 +382,7 @@ impl Abstraction {
         out.flush()
     }
 
-    /// Reads version 2 files and the strength-only version 1.
+    /// Reads version 3 (two-byte buckets), version 2 and the strength-only version 1.
     pub fn load(path: &Path) -> io::Result<Abstraction> {
         let mut input = BufReader::new(File::open(path)?);
         let mut magic = [0u8; 8];
@@ -391,8 +405,15 @@ impl Abstraction {
             for _ in 0..len {
                 keys.push(read_u64(&mut input)?);
             }
-            let mut table_buckets = vec![0u8; len];
-            input.read_exact(&mut table_buckets)?;
+            let table_buckets: Vec<u16> = if version >= 3 {
+                let mut bytes = vec![0u8; 2 * len];
+                input.read_exact(&mut bytes)?;
+                bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect()
+            } else {
+                let mut bytes = vec![0u8; len];
+                input.read_exact(&mut bytes)?;
+                bytes.into_iter().map(u16::from).collect()
+            };
             tables.push(KeyTable { keys, buckets: table_buckets });
         }
         let mut kind = [0u8];
@@ -492,7 +513,7 @@ fn ehs2_buckets(
     turns: &[u64],
     options: &BuildOptions,
     log: &(impl Fn(&str) + Sync),
-) -> (Vec<u8>, Vec<u8>) {
+) -> (Vec<u16>, Vec<u16>) {
     log("E[HS²] of every flop");
     let flop_values = parallel_map(
         flops,
@@ -524,8 +545,8 @@ fn ehs2_buckets(
     }
     let flop_edges = edges(flop_sample, options.flop_buckets);
     let turn_edges = edges(turn_sample, options.turn_buckets);
-    let place = |values: &[f32], edges: &[f32]| -> Vec<u8> {
-        values.iter().map(|v| edges.partition_point(|e| e <= v) as u8).collect()
+    let place = |values: &[f32], edges: &[f32]| -> Vec<u16> {
+        values.iter().map(|v| edges.partition_point(|e| e <= v) as u16).collect()
     };
     (place(&flop_values, &flop_edges), place(&turn_values, &turn_edges))
 }
@@ -537,7 +558,7 @@ fn histogram_buckets(
     buckets: usize,
     options: &BuildOptions,
     log: &(impl Fn(&str) + Sync),
-) -> Vec<u8> {
+) -> Vec<u16> {
     let street = if board_size == 3 { "flop" } else { "turn" };
     log(&format!("river-strength histogram of every {street}"));
     let features = parallel_map(
@@ -562,9 +583,9 @@ fn histogram_buckets(
         let mean = |c: usize| strength[c].0 / strength[c].1.max(1) as f64;
         mean(*a).total_cmp(&mean(*b))
     });
-    let mut rank = vec![0u8; buckets];
+    let mut rank = vec![0u16; buckets];
     for (position, cluster) in order.into_iter().enumerate() {
-        rank[cluster] = position as u8;
+        rank[cluster] = position as u16;
     }
     labels.into_iter().map(|l| rank[l as usize]).collect()
 }
@@ -875,6 +896,50 @@ fn parallel_map<T: Copy + Default + Send>(
 mod tests {
     use super::*;
     use crate::holdem::eval::parse;
+
+    fn small(flop: usize, turn: usize) -> Abstraction {
+        let table = |n: usize| KeyTable {
+            keys: (0..2 * n as u64).map(|k| k * 7).collect(),
+            buckets: (0..2 * n).map(|i| (i % n) as u16).collect(),
+        };
+        Abstraction {
+            buckets: [PREFLOP_BUCKETS, flop, turn, 3],
+            flop: table(flop),
+            turn: table(turn),
+            river: River::Strength(vec![0.25, 0.5]),
+        }
+    }
+
+    fn version_of(path: &Path) -> u32 {
+        let bytes = std::fs::read(path).unwrap();
+        u32::from_le_bytes(bytes[8..12].try_into().unwrap())
+    }
+
+    #[test]
+    fn more_than_256_buckets_survive_a_save_and_load() {
+        let path = std::env::temp_dir().join(format!("abstraction-wide-{}.bin", std::process::id()));
+        let wide = small(600, 1000);
+        wide.save(&path).unwrap();
+        assert_eq!(version_of(&path), 3);
+        let back = Abstraction::load(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert_eq!(back.buckets, wide.buckets);
+        assert_eq!(back.flop.buckets, wide.flop.buckets);
+        assert_eq!(back.turn.buckets, wide.turn.buckets);
+        assert_eq!(back.turn.bucket(7 * 1999), 999);
+    }
+
+    #[test]
+    fn at_most_256_buckets_are_still_written_as_version_2() {
+        let path = std::env::temp_dir().join(format!("abstraction-narrow-{}.bin", std::process::id()));
+        let narrow = small(256, 200);
+        narrow.save(&path).unwrap();
+        assert_eq!(version_of(&path), 2);
+        let back = Abstraction::load(&path).unwrap();
+        std::fs::remove_file(&path).ok();
+        assert_eq!(back.flop.buckets, narrow.flop.buckets);
+        assert_eq!(back.turn.buckets, narrow.turn.buckets);
+    }
 
     #[test]
     fn canonical_deal_counts_match_the_published_ones() {
