@@ -22,9 +22,12 @@ use std::thread;
 
 use super::abstraction::{all_combos, combo_index, deal};
 use super::eval::{score, Card};
+use super::flop::{self, FlopOptions, FlopSolution};
 use super::game::{Holdem, HoldemState, FOLD};
 use super::play::{strategy_or_call, MatchResult};
 use super::resolve::{self, RiverSolution};
+use super::net::ValueNet;
+use super::turn::{self, Safety, TurnSolution};
 use crate::game::{Action, Game, Turn};
 use crate::rng::Rng;
 use crate::solver::Policy;
@@ -45,6 +48,18 @@ pub struct LbrOptions {
     /// If above zero, the strategy re-solves the river with this many iterations instead of
     /// playing its river buckets (see `resolve`).
     pub resolve_iterations: usize,
+    /// If above zero, the strategy also re-solves the turn, with this many iterations (see
+    /// `turn`); the river ranges then follow from the turn solution.
+    pub turn_iterations: usize,
+    /// Whether the turn is re-solved safely (`turn::solve_safe`, Maxmargin), trusting nothing
+    /// about LBR's range.
+    pub safe_turn: bool,
+    /// If given, the turn search values the river with this network instead of solving it
+    /// (`turn::solve_net`).
+    pub turn_net: Option<std::sync::Arc<ValueNet>>,
+    /// If `iterations` is above zero, the strategy also searches the flop (see `flop`, a
+    /// depth-limited prototype); the turn and river ranges then follow from its solution.
+    pub flop: FlopOptions,
 }
 
 impl LbrOptions {
@@ -52,24 +67,43 @@ impl LbrOptions {
     /// an action as if the hand were then checked down) plays the preflop badly, and would hide
     /// leaks on later streets; this is the usual way to run it.
     pub fn new(deals: u64, seed: u64, threads: usize) -> Self {
-        LbrOptions { deals, seed, threads, streets: [false, true, true, true], resolve_iterations: 0 }
+        LbrOptions {
+            deals,
+            seed,
+            threads,
+            streets: [false, true, true, true],
+            resolve_iterations: 0,
+            turn_iterations: 0,
+            safe_turn: false,
+            turn_net: None,
+            flop: FlopOptions { iterations: 0, ..FlopOptions::default() },
+        }
     }
 }
 
 /// LBR's winnings against `policy`, in big blinds per 100 hands.
 pub fn local_best_response<P: Policy>(game: &Holdem, policy: &P, options: &LbrOptions) -> MatchResult {
+    summarize(&per_deal(game, policy, options))
+}
+
+/// What LBR won in each deal, in big blinds (the average of its two seats). Deals come from
+/// their own random streams, apart from the play's, so two runs with the same seed, deals and
+/// threads see the same cards whatever each strategy does: their difference deal by deal
+/// measures the strategies far more precisely than either result alone.
+pub fn per_deal<P: Policy>(game: &Holdem, policy: &P, options: &LbrOptions) -> Vec<f64> {
     let threads = options.threads.max(1) as u64;
     let combos = all_combos();
-    let parts: Vec<(f64, f64, u64)> = thread::scope(|scope| {
+    let parts: Vec<Vec<f64>> = thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|t| {
                 let combos = &combos;
                 scope.spawn(move || {
                     let share = options.deals / threads + u64::from(t < options.deals % threads);
-                    let mut rng = Rng::stream(options.seed, t);
-                    let (mut sum, mut sum_sq) = (0.0, 0.0);
+                    let mut cards_rng = Rng::stream(options.seed, t);
+                    let mut rng = Rng::stream(options.seed, threads + t);
+                    let mut results = Vec::with_capacity(share as usize);
                     for _ in 0..share {
-                        let cards = deal(&mut rng, 9);
+                        let cards = deal(&mut cards_rng, 9);
                         let holes = [[cards[0], cards[1]], [cards[2], cards[3]]];
                         let board = [cards[4], cards[5], cards[6], cards[7], cards[8]];
                         let mut per_deal = 0.0;
@@ -77,21 +111,28 @@ pub fn local_best_response<P: Policy>(game: &Holdem, policy: &P, options: &LbrOp
                             per_deal +=
                                 play(game, policy, combos, holes, &board, lbr_seat, options, &mut rng);
                         }
-                        per_deal /= 2.0;
-                        sum += per_deal;
-                        sum_sq += per_deal * per_deal;
+                        results.push(per_deal / 2.0);
                     }
-                    (sum, sum_sq, share)
+                    results
                 })
             })
             .collect();
         workers.into_iter().map(|w| w.join().unwrap()).collect()
     });
-    let (sum, sum_sq, n) = parts.iter().fold((0.0, 0.0, 0u64), |a, p| (a.0 + p.0, a.1 + p.1, a.2 + p.2));
-    let n_f = n as f64;
-    let mean = sum / n_f;
+    parts.concat()
+}
+
+/// Mean and 95% margin of per-deal results, in big blinds per 100 hands (two hands a deal).
+pub fn summarize(results: &[f64]) -> MatchResult {
+    let n_f = results.len() as f64;
+    let mean = results.iter().sum::<f64>() / n_f;
+    let sum_sq: f64 = results.iter().map(|x| x * x).sum();
     let variance = (sum_sq / n_f - mean * mean).max(0.0) * n_f / (n_f - 1.0).max(1.0);
-    MatchResult { hands: 2 * n, bb_per_100: 100.0 * mean, margin: 100.0 * 1.96 * (variance / n_f).sqrt() }
+    MatchResult {
+        hands: 2 * results.len() as u64,
+        bb_per_100: 100.0 * mean,
+        margin: 100.0 * 1.96 * (variance / n_f).sqrt(),
+    }
 }
 
 /// How much less likely the strategy's re-solver believes an opponent action is than the
@@ -99,17 +140,30 @@ pub fn local_best_response<P: Policy>(game: &Holdem, policy: &P, options: &LbrOp
 /// range must not collapse to nothing.
 const OPPONENT_FLOOR: f64 = 0.01;
 
-/// How the strategy plays each hand at a state: from the blueprint's buckets, or on the river
-/// from a re-solved subgame once there is one.
+/// How the strategy plays each hand at a state: from the blueprint's buckets, or from a
+/// re-solved turn or river once there is one.
 struct Strategy<'a, P: Policy> {
     game: &'a Holdem,
     policy: &'a P,
+    flop: Option<FlopSolution>,
+    turn: Option<TurnSolution>,
     river: Option<RiverSolution>,
 }
 
 impl<P: Policy> Strategy<'_, P> {
     /// For every hand (by `combo_index`) with weight, the chance the strategy takes
     /// `legal[choice]` at `state`. `buckets` are the hands' buckets on this street.
+    /// The re-solved strategy of hand `combo` at `state`, if a solution covers it.
+    fn solved(&self, state: &HoldemState, combo: usize) -> Option<Vec<f64>> {
+        if let Some(probs) = self.river.as_ref().and_then(|r| r.probs(self.game, state, combo)) {
+            return Some(probs);
+        }
+        if let Some(probs) = self.turn.as_ref().and_then(|t| t.probs(self.game, state, combo)) {
+            return Some(probs);
+        }
+        self.flop.as_ref().and_then(|f| f.probs(self.game, state, combo))
+    }
+
     fn chance_per_hand(
         &self,
         state: &HoldemState,
@@ -124,7 +178,7 @@ impl<P: Policy> Strategy<'_, P> {
             if w == 0.0 {
                 continue;
             }
-            if let Some(probs) = self.river.as_ref().and_then(|r| r.probs(self.game, state, h)) {
+            if let Some(probs) = self.solved(state, h) {
                 out[h] = probs[choice];
                 continue;
             }
@@ -149,9 +203,7 @@ impl<P: Policy> Strategy<'_, P> {
         rng: &mut Rng,
     ) -> Action {
         let probs = self
-            .river
-            .as_ref()
-            .and_then(|r| r.probs(self.game, state, combo_index(hole[0], hole[1])))
+            .solved(state, combo_index(hole[0], hole[1]))
             .unwrap_or_else(|| strategy_or_call(self.policy, self.game.info_key(state, seat), legal));
         legal[rng.pick(&probs)]
     }
@@ -183,7 +235,9 @@ fn play<P: Policy>(
     // The public ranges the strategy's re-solver starts from: each seat's hands as the
     // blueprint would have played them, using nobody's private cards.
     let mut public: [Vec<f64>; 2] = [vec![1.0; combos.len()], vec![1.0; combos.len()]];
-    let mut strategy = Strategy { game, policy, river: None };
+    let mut strategy = Strategy { game, policy, flop: None, turn: None, river: None };
+    let follow_ranges =
+        options.resolve_iterations > 0 || options.turn_iterations > 0 || options.flop.iterations > 0;
     let mut state = game.deal(holes, board);
     let mut street = usize::MAX;
     let mut buckets: Vec<u16> = Vec::new();
@@ -205,6 +259,33 @@ fn play<P: Policy>(
                 }
             }
             buckets = game.bucketer().range_buckets(visible);
+            if street == 1 && options.flop.iterations > 0 {
+                let ranges: [&[f64]; 2] = [&public[0], &public[1]];
+                let three = [board[0], board[1], board[2]];
+                strategy.flop = Some(flop::solve(game, policy, &state, &three, ranges, them, &options.flop));
+            }
+            if street == 2 && options.turn_iterations > 0 {
+                let ranges: [&[f64]; 2] = [&public[0], &public[1]];
+                let four = [board[0], board[1], board[2], board[3]];
+                strategy.turn = Some(if options.safe_turn {
+                    turn::solve_safe(
+                        game,
+                        policy,
+                        &state,
+                        &four,
+                        ranges,
+                        options.turn_iterations,
+                        1,
+                        lbr_seat,
+                        Safety::Maxmargin,
+                        options.turn_net.as_deref(),
+                    )
+                } else if let Some(net) = &options.turn_net {
+                    turn::solve_net(game, &state, &four, ranges, options.turn_iterations, 1, net)
+                } else {
+                    turn::solve(game, &state, &four, ranges, options.turn_iterations, 1)
+                });
+            }
             if street == 3 && options.resolve_iterations > 0 {
                 let ranges: [&[f64]; 2] = [&public[0], &public[1]];
                 strategy.river =
@@ -228,8 +309,9 @@ fn play<P: Policy>(
             let probs = strategy_or_call(policy, game.info_key(&state, player), &legal);
             rng.pick(&probs)
         };
-        // Before the river, keep both public ranges up to date with the blueprint's play.
-        if street < 3 && options.resolve_iterations > 0 {
+        // Before the river, keep both public ranges up to date with the strategy's play (the
+        // blueprint's, or the turn solution's).
+        if street < 3 && follow_ranges {
             let chance = strategy.chance_per_hand(&state, &legal, choice, &buckets, &public[player]);
             let floor = if player == them { 0.0 } else { OPPONENT_FLOOR };
             for (w, c) in public[player].iter_mut().zip(&chance) {

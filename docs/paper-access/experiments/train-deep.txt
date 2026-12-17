@@ -1,0 +1,18 @@
+# experiments/train-deep.sh, run 2026-12-05/06 on the M3 Pro (12 cores), seed 1
+tree deep: 200 big blinds deep
+           1       0.0       5224        143           -0.9 ±  11.2          45925 ±  1431
+          36       0.0      47746       5794           53.6 ±  44.1          40054 ±  1516
+        1292       0.0     100346     164732           72.7 ±  88.1           7365 ±  1708
+       46440       0.4     130154    2890191          599.1 ±  88.9           2192 ±  1392
+     1669249      12.0     138937    8579966         1003.4 ±  48.8            723 ±   532
+    60000000     554.1     107605    8976873          284.3 ±  23.3            946 ±   516
+8976873 information sets written to runs/bp-deep.bin
+LBR plays its best response only on the street named, and the strategy elsewhere:
+
+LBR plays its best response only on the street named, and the strategy elsewhere:
+  preflop    -473 ± 113 mbb/hand  (997s)
+  flop        -16 ±  88 mbb/hand  (1562s)
+  turn        181 ±  83 mbb/hand  (1644s)
+  river       -40 ±  66 mbb/hand  (2446s)
+  postflop    395 ± 105 mbb/hand  (1014s)
+  all         388 ± 141 mbb/hand  (448s)

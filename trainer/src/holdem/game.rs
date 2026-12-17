@@ -1,11 +1,12 @@
 //! Heads-up No-Limit Texas Hold'em as a trainer game, with abstracted cards and bets.
 //!
-//! Both players start every hand with 100 big blinds (10,000 chips; blinds 50 and 100). Player 0
-//! is the button: small blind, first to act before the flop and last after it.
-//!
-//! Bets: the first bet or raise of a street can be half the pot, the pot or twice the pot; the
-//! next two raises are pot-sized; all-in is always allowed; after three raises a player may only
-//! fold, call or move all-in. "Pot" means the pot after calling.
+//! The stacks and the bet sizes come from a [`Tree`]. [`SHALLOW`], the tree every blueprint so far
+//! was trained on, starts both players with 100 big blinds (10,000 chips; blinds 50 and 100): the
+//! first bet or raise of a street can be half the pot, the pot or twice the pot; the next two raises
+//! are pot-sized; all-in is always allowed; after three raises a player may only fold, call or move
+//! all-in. "Pot" means the pot after calling. [`DEEP`] plays 200 big blinds, as Slumbot and the
+//! computer poker competition do, with more sizes before the flop. Player 0 is the button: small
+//! blind, first to act before the flop and last after it.
 //!
 //! An information set is the whole betting history plus the bucket of the player's cards on the
 //! current street. Earlier buckets are forgotten ("imperfect recall"), as in Pluribus: it keeps
@@ -18,9 +19,63 @@ use super::eval::{score, Card};
 use crate::game::{Action, Actions, Game, InfoKey, Turn};
 use crate::rng::Rng;
 
-pub const STACK: u32 = 10_000;
 pub const SMALL_BLIND: u32 = 50;
 pub const BIG_BLIND: u32 = 100;
+
+/// The game's stacks and bet sizes. Each tree has its own information sets: a blueprint is for one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tree {
+    /// Its number in [`TREES`], written into blueprint files.
+    pub id: u8,
+    pub name: &'static str,
+    /// Each player's chips at the start of a hand.
+    pub stack: u32,
+    /// Raise sizes before the flop, as fractions of the pot, by how many raises the street has seen.
+    pub preflop: [&'static [f64]; 3],
+    /// The same after the flop.
+    pub postflop: [&'static [f64]; 3],
+}
+
+/// 100 big blinds; the tree of every blueprint trained before trees had names.
+pub const SHALLOW: Tree = Tree {
+    id: 0,
+    name: "shallow",
+    stack: 10_000,
+    preflop: [&[0.5, 1.0, 2.0], &[1.0], &[1.0]],
+    postflop: [&[0.5, 1.0, 2.0], &[1.0], &[1.0]],
+};
+
+/// 200 big blinds. Opening raises to 2, 2.5, 3 or 4 big blinds; a raise of an open by the pot or
+/// one and a half pots (about three and four times the open).
+pub const DEEP: Tree = Tree {
+    id: 1,
+    name: "deep",
+    stack: 20_000,
+    preflop: [&[0.5, 0.75, 1.0, 1.5], &[1.0, 1.5], &[1.0]],
+    postflop: [&[0.5, 1.0, 2.0], &[1.0], &[1.0]],
+};
+
+pub const TREES: [Tree; 2] = [SHALLOW, DEEP];
+
+impl Tree {
+    /// The tree with this number, as a blueprint file records it.
+    pub fn by_id(id: u8) -> Option<Tree> {
+        TREES.get(id as usize).copied()
+    }
+
+    /// The tree with this name: `shallow` or `deep`.
+    pub fn by_name(name: &str) -> Option<Tree> {
+        TREES.iter().copied().find(|t| t.name == name)
+    }
+
+    fn sizes(&self, street: u8) -> &[&'static [f64]; 3] {
+        if street == 0 {
+            &self.preflop
+        } else {
+            &self.postflop
+        }
+    }
+}
 
 pub const FOLD: Action = 0;
 pub const CALL: Action = 1;
@@ -28,18 +83,26 @@ pub const ALL_IN: Action = 2;
 /// `RAISE + i` raises by `SIZES[level][i]` of the pot.
 pub const RAISE: Action = 3;
 
-/// Raise sizes, as fractions of the pot, by how many raises the street has seen.
-const SIZES: [&[f64]; 3] = [&[0.5, 1.0, 2.0], &[1.0], &[1.0]];
 const SHOWDOWN: u8 = 4;
 const STREET_MARK: u8 = 255;
 
 pub struct Holdem {
     buckets: Arc<dyn Bucketer>,
+    tree: Tree,
 }
 
 impl Holdem {
+    /// The game on the [`SHALLOW`] tree.
     pub fn new(buckets: Arc<dyn Bucketer>) -> Self {
-        Holdem { buckets }
+        Self::with_tree(buckets, SHALLOW)
+    }
+
+    pub fn with_tree(buckets: Arc<dyn Bucketer>, tree: Tree) -> Self {
+        Holdem { buckets, tree }
+    }
+
+    pub fn tree(&self) -> Tree {
+        self.tree
     }
 
     pub fn bucketer(&self) -> &dyn Bucketer {
@@ -72,6 +135,8 @@ const MAX_PATH: usize = 32;
 
 #[derive(Clone, Copy, Debug)]
 pub struct HoldemState {
+    /// The number of the game's [`Tree`].
+    tree: u8,
     dealt: bool,
     /// Each player's bucket on each street.
     buckets: [[u16; 4]; 2],
@@ -114,8 +179,12 @@ impl HoldemState {
         self.folded
     }
 
+    pub fn tree(&self) -> Tree {
+        TREES[self.tree as usize]
+    }
+
     fn behind(&self, player: usize) -> u32 {
-        STACK - self.committed[player]
+        self.tree().stack - self.committed[player]
     }
 
     pub fn to_call(&self, player: usize) -> u32 {
@@ -140,7 +209,8 @@ impl HoldemState {
         if action == ALL_IN {
             return Some(all_in);
         }
-        let sizes = SIZES.get(self.raises as usize)?;
+        let tree = self.tree();
+        let sizes = tree.sizes(self.street).get(self.raises as usize)?;
         let fraction = *sizes.get(action - RAISE)?;
         let increase = ((fraction * (self.pot() + self.to_call(me)) as f64).round() as u32)
             .max(self.last_raise)
@@ -176,6 +246,7 @@ impl Game for Holdem {
 
     fn root(&self) -> HoldemState {
         HoldemState {
+            tree: self.tree.id,
             dealt: false,
             buckets: [[0; 4]; 2],
             scores: [0; 2],
@@ -189,7 +260,8 @@ impl Game for Holdem {
             folded: None,
             path: [0; MAX_PATH],
             path_len: 0,
-            path_hash: 0xCBF2_9CE4_8422_2325,
+            // The shallow tree keeps the hash its blueprints were trained with; others start apart.
+            path_hash: 0xCBF2_9CE4_8422_2325 ^ (self.tree.id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
         }
     }
 
@@ -222,7 +294,7 @@ impl Game for Holdem {
         let can_raise = s.behind(me) > s.to_call(me) && s.behind(1 - me) > 0;
         if can_raise {
             let mut previous = 0;
-            if let Some(sizes) = SIZES.get(s.raises as usize) {
+            if let Some(sizes) = self.tree.sizes(s.street).get(s.raises as usize) {
                 for i in 0..sizes.len() {
                     if let Some(to) = s.raise_to(RAISE + i) {
                         if to != previous {
@@ -321,7 +393,8 @@ impl Game for Holdem {
             ALL_IN => "allin",
             a if a == RAISE => "raise0",
             a if a == RAISE + 1 => "raise1",
-            _ => "raise2",
+            a if a == RAISE + 2 => "raise2",
+            _ => "raise3",
         }
     }
 }

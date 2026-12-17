@@ -1,0 +1,14 @@
+== exact sizes: yes
+blueprint loaded in 0.4 seconds
+50,000 hands
+bot                bb per 100        +/-
+sizer-2                  +6.0       12.3
+blueprint-1              -6.0       12.3
+575.8 seconds on 12 threads
+== exact sizes: no
+blueprint loaded in 0.4 seconds
+50,000 hands
+bot                bb per 100        +/-
+blueprint-1              +8.2       12.1
+sizer-2                  -8.2       12.1
+577.1 seconds on 12 threads

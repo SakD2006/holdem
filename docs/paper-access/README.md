@@ -9,7 +9,7 @@ Build with pdfLaTeX (not XeTeX or Tectonic: the class loads its own Type 1 fonts
 clashes with TikZ, so figures are separate files compiled first:
 
 ```bash
-cd docs/paper-access/figures && for f in system leduc streets; do pdflatex $f.tex; done
+cd docs/paper-access/figures && for f in system leduc streets slumbot; do pdflatex $f.tex; done
 cd .. && pdflatex main && pdflatex main
 ```
 

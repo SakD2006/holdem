@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use holdem_trainer::game::{Game, Turn};
 use holdem_trainer::holdem::abstraction::CategoryBuckets;
-use holdem_trainer::holdem::game::{Holdem, ALL_IN, BIG_BLIND, CALL, FOLD, STACK};
+use holdem_trainer::holdem::game::{Holdem, Tree, ALL_IN, BIG_BLIND, CALL, DEEP, FOLD, RAISE, SHALLOW};
 use holdem_trainer::holdem::play::{duel, CallingStation, RandomAgent, TableAgent};
 use holdem_trainer::rng::Rng;
 use holdem_trainer::solver::mccfr::ExternalSampling;
+use holdem_trainer::solver::parallel::{Blueprint, ParallelMccfr, MAX_ACTIONS};
 use holdem_trainer::solver::Solver;
 
 fn game() -> Holdem {
@@ -17,7 +18,13 @@ fn game() -> Holdem {
 
 #[test]
 fn random_hands_follow_the_rules() {
-    let game = game();
+    for tree in [SHALLOW, DEEP] {
+        random_hands_follow_the_rules_on(tree);
+    }
+}
+
+fn random_hands_follow_the_rules_on(tree: Tree) {
+    let game = Holdem::with_tree(Arc::new(CategoryBuckets), tree);
     let mut rng = Rng::new(9);
     for _ in 0..20_000 {
         let mut state = game.apply(&game.root(), rng.next_u64() as usize);
@@ -33,6 +40,15 @@ fn random_hands_follow_the_rules() {
                     unique.sort_unstable();
                     unique.dedup();
                     assert_eq!(unique.len(), legal.len(), "no action twice: {legal:?}");
+                    assert!(legal.len() <= MAX_ACTIONS, "{} actions fit a table slot: {legal:?}", tree.name);
+                    // Raises come in increasing size, all below all-in.
+                    let tos: Vec<u32> =
+                        legal.iter().filter(|&&a| a >= RAISE).map(|&a| state.raise_to(a).unwrap()).collect();
+                    assert!(tos.windows(2).all(|w| w[0] < w[1]), "raises in order: {tos:?}");
+                    if let Some(all_in) = legal.iter().find(|&&a| a == ALL_IN) {
+                        let top = state.raise_to(*all_in).unwrap();
+                        assert!(tos.iter().all(|&t| t < top));
+                    }
                     let action = legal[(rng.next_u64() % legal.len() as u64) as usize];
                     state = game.apply(&state, action);
                     decisions += 1;
@@ -42,7 +58,8 @@ fn random_hands_follow_the_rules() {
         }
         let (a, b) = (game.payoff(&state, 0), game.payoff(&state, 1));
         assert_eq!(a + b, 0.0, "chips are conserved");
-        assert!(a.abs() <= (STACK / BIG_BLIND) as f64, "nobody wins more than a stack");
+        assert!(a.abs() <= (tree.stack / BIG_BLIND) as f64, "nobody wins more than a stack");
+        assert!(state.committed(0) <= tree.stack && state.committed(1) <= tree.stack);
     }
 }
 
@@ -107,10 +124,10 @@ fn training_makes_a_strategy_harder_to_exploit() {
     let options = LbrOptions::new(6000, 4, 12);
     let trained = local_best_response(&game, solver.table(), &options);
     let random = local_best_response(&game, &Uniform, &options);
-    assert!(
-        trained.bb_per_100 + trained.margin < random.bb_per_100 - random.margin,
-        "{trained:?} vs {random:?}"
-    );
+    // The difference must clear its own margin (the two margins combined), not just the two
+    // intervals each other.
+    let margin = (trained.margin.powi(2) + random.margin.powi(2)).sqrt();
+    assert!(random.bb_per_100 - trained.bb_per_100 > margin, "{trained:?} vs {random:?}");
 }
 
 #[test]
@@ -145,4 +162,73 @@ fn re_solving_the_river_leaves_less_to_win_there() {
         buckets_only.bb_per_100 - re_solved.bb_per_100 > combined,
         "buckets only {buckets_only:?}, re-solved {re_solved:?}"
     );
+}
+
+#[test]
+fn the_shallow_tree_is_the_one_existing_blueprints_were_trained_on() {
+    let game = game();
+    assert_eq!(game.tree(), SHALLOW);
+    let state = game.apply(&game.root(), 1);
+    // Opens to 2 and 3 big blinds and to 5 (twice the pot), and all-in for 100 big blinds.
+    assert_eq!(game.legal_actions(&state).to_vec(), vec![FOLD, CALL, RAISE, RAISE + 1, RAISE + 2, ALL_IN]);
+    let tos: Vec<u32> = (0..3).map(|i| state.raise_to(RAISE + i).unwrap()).collect();
+    assert_eq!(tos, vec![200, 300, 500]);
+    assert_eq!(state.raise_to(ALL_IN), Some(10_000));
+}
+
+#[test]
+fn the_deep_tree_has_four_opening_sizes_and_two_three_bets_at_200_big_blinds() {
+    let game = Holdem::with_tree(Arc::new(CategoryBuckets), DEEP);
+    let state = game.apply(&game.root(), 1);
+    assert_eq!(game.legal_actions(&state).to_vec(), vec![FOLD, CALL, RAISE, RAISE + 1, RAISE + 2, RAISE + 3, ALL_IN]);
+    let opens: Vec<u32> = (0..4).map(|i| state.raise_to(RAISE + i).unwrap()).collect();
+    assert_eq!(opens, vec![200, 250, 300, 400]);
+    assert_eq!(state.raise_to(ALL_IN), Some(20_000));
+    // Against an open to 3 big blinds: re-raise to 9 or 12 (three or four times), or all-in.
+    let facing = game.apply(&state, RAISE + 2);
+    assert_eq!(game.legal_actions(&facing).to_vec(), vec![FOLD, CALL, RAISE, RAISE + 1, ALL_IN]);
+    assert_eq!(facing.raise_to(RAISE), Some(900));
+    assert_eq!(facing.raise_to(RAISE + 1), Some(1_200));
+    // After the flop the sizes are the shallow tree's.
+    let flop = game.apply(&game.apply(&facing, CALL), CALL);
+    assert_eq!(flop.street(), 1);
+    let flop = game.apply(&flop, CALL); // the big blind checks; the button may bet
+    assert_eq!(game.legal_actions(&flop).to_vec(), vec![CALL, RAISE, RAISE + 1, RAISE + 2, ALL_IN]);
+}
+
+#[test]
+fn the_same_betting_on_two_trees_gives_different_information_sets() {
+    let shallow = game();
+    let deep = Holdem::with_tree(Arc::new(CategoryBuckets), DEEP);
+    let a = shallow.apply(&shallow.root(), 1);
+    let b = deep.apply(&deep.root(), 1);
+    assert_ne!(shallow.info_key(&a, 0), deep.info_key(&b, 0));
+}
+
+#[test]
+fn a_saved_blueprint_remembers_its_tree() {
+    let dir = std::env::temp_dir().join(format!("trainer-tree-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let deep = Holdem::with_tree(Arc::new(CategoryBuckets), DEEP);
+    let mut solver = ParallelMccfr::new(deep, 18, 2, 1_000, 3);
+    solver.run_until(2_000);
+    let path = dir.join("deep.bin");
+    let written = solver.table().save_strategy(&path, DEEP.id).unwrap();
+    let blueprint = Blueprint::load(&path).unwrap();
+    assert_eq!(blueprint.tree(), DEEP.id);
+    assert_eq!(blueprint.len(), written);
+
+    // A file in the old format: the shallow tree, six sums per entry.
+    let old = dir.join("old.bin");
+    let mut bytes = b"HOLDEMBP".to_vec();
+    bytes.extend(1u64.to_le_bytes());
+    bytes.extend(42u64.to_le_bytes());
+    for x in [1f32, 2.0, 3.0, 0.0, 0.0, 4.0] {
+        bytes.extend(x.to_le_bytes());
+    }
+    std::fs::write(&old, bytes).unwrap();
+    let old = Blueprint::load(&old).unwrap();
+    assert_eq!(old.tree(), SHALLOW.id);
+    assert_eq!(old.len(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

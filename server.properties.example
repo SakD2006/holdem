@@ -44,3 +44,12 @@ bot.think.max.ms=2500
 #blueprint.strategy=/path/to/holdem/trainer/runs/bp.bin
 # Iterations of river re-solving per hand; 0 plays the trained river instead (faster, weaker).
 #blueprint.resolve.iterations=200
+# Whether Expert bots bend the blueprint toward each opponent's habits. It wins more from weak or
+# one-sided players but makes the bot easier to exploit; set false against strong players.
+#blueprint.adapt=true
+# Iterations of turn search: when the turn card comes, the turn and every river card are solved for
+# every hand (about 6 s on 12 cores for 100; much harder to exploit). 0 plays the trained turn.
+#blueprint.turn.iterations=0
+# Whether turn search is safe re-solving (Maxmargin): no opponent hand is let win more than it could
+# against the trained strategy, whatever range it really holds. Turn it off only to compare.
+#blueprint.turn.safe=true

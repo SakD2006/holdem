@@ -70,12 +70,22 @@ SLF4J + Logback.
 ./mvnw -pl poker-bot-client -am compile exec:java -Dexec.args="--server 127.0.0.1 --bots 6 --hands 500 --think 0"   # soak: bots make their own room
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 200000 --bots easy,easy,solid,solid,simulation,simulation"   # arena: bots against bots
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 50000 --bots blueprint,adaptive --abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin"   # Expert (trained) bot
+./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.LbrMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --bot blueprint-adaptive --model caller --deals 20000"   # LBR against the playing bot (Java)
+./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.DecisionTimeMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --hands 60 --turn 100"   # Expert bot's decision time by street, and memory
+./advisor.sh                                                    # typed-in heads-up advisor (Expert bot): games against bots, agreed games, hand review; never against unaware people, never connected to a site
+./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.SlumbotMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp-h200-60000000.bin --hands 1000 --log trainer/runs/slumbot.jsonl"   # match against Slumbot (internet; ask the user first)
 (cd trainer && cargo test --release)                             # trainer: solvers checked on Kuhn and Leduc poker
 python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every solver, CSV + chart in trainer/runs/
 (cd trainer && cargo run --release -- abstraction --out runs/abstraction-h200.bin --buckets 200)   # card buckets (histogram k-means), ~4 min
 (cd trainer && cargo run --release -- holdem --abstraction runs/abstraction-50.bin --iterations 20000000 --save runs/bp.bin)
+(cd trainer && cargo run --release -- holdem --abstraction runs/abstraction-h200.bin --tree deep --iterations 60000000 --table-bits 24 --save runs/bp-deep.bin)   # 200 bb blueprint (S7)
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-50.bin --blueprint runs/bp.bin)   # strength: LBR, lower is better
 (cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200)   # with river re-solving
+(cd trainer && cargo run --release -- lbr --abstraction runs/abstraction-h200.bin --blueprint runs/bp.bin --resolve-river 200 --resolve-turn 100 --per-deal runs/x.txt)   # with turn search too; compare runs deal by deal with py/paired.py
+(cd trainer && cargo run --release -- river-data --abstraction runs/abstraction-h500.bin --out runs/rv-0.bin --samples 20000)   # solved river situations to train a value network (~4 h)
+(cd trainer && .venv/bin/python py/value_net.py --data runs/rv-0.bin --out runs/river-net.bin)   # train it (needs torch and numpy in trainer/.venv)
+(cd trainer && cargo run --release -- net-check --abstraction runs/abstraction-h500.bin --net runs/river-net.bin --samples 100)   # turn search with the network against exact turn search
+(cd trainer && cargo run --release -- sample-check --abstraction runs/abstraction-h500.bin --plans 48x100,12x400 --reference 600 > runs/sample-check.txt && python3 experiments/sample_summary.py runs/sample-check.txt)   # turn solves by RIVERSxITERATIONS (0 rivers with --net: the network): time, exploitability, distance
 java -cp poker-common/target/classes:poker-engine/target/classes:poker-engine/target/test-classes \
      com.saksham.poker.engine.hand.EngineConsoleDemo            # print one random hand (after test-compile)
 ./mvnw verify -DexcludedTags=                                   # also run tests tagged db and perf
@@ -128,14 +138,40 @@ Always use the wrapper (`./mvnw`, or `mvnw.cmd` on Windows), not a system `mvn`.
 - The arena (`poker-ai`, `ArenaMain`) is how bot strength is measured: about 100,000 hands a
   second, results in big blinds per 100 hands with a margin. Bots: `easy`, `solid`, `simulation`,
   `adaptive`, `blueprint` and `blueprint-adaptive` (Expert; need `--abstraction` and `--blueprint`),
-  and flawed ones to test against: `caller`, `maniac`, `overfolder`, `chameleon`. Heads-up results
+  and flawed ones to test against: `caller`, `maniac`, `overfolder`, `chameleon`, and `sizer` (the
+  blueprint betting 0.7x or 1.4x its sizes, to attack bet-size rounding; `--exact no` makes the
+  Expert bot round off-tree bets instead of re-solving for them). Heads-up results
   vary a lot: compare strategies over 20,000 hands or more (about ±10 to ±20 bb/100). Before changing a strategy, run it; after, run it again with the same `--seed`. A
   difference smaller than the margins means nothing. Do not tune only against one line-up.
+- `LbrMain` (Java LBR, `blueprint.LocalBestResponse`) measures the playing bot, including the adaptive
+  layer the trainer cannot see; with `--model X` the bot first learns X in the arena, then faces LBR
+  with those notes fixed. It asks the bot for its play with every hand at once
+  (`BlueprintStrategy.policies`, one `WinTable` per board), and `LocalBestResponseTest` checks that this
+  equals what the bot plays hand by hand. Paper experiment scripts live in `docs/paper-access/experiments/`.
 - The Expert bot (`poker-ai`, package `blueprint`) is a Java port of trainer code. After changing the
   trainer's game, buckets, keys or river solver, rewrite the fixtures
   (`cd trainer && cargo run --release -- fixtures --out ../poker-ai/src/test/resources/blueprint-fixtures.txt`)
   and make `TrainerFixturesTest` pass. It needs `blueprint.abstraction` and `blueprint.strategy` in
-  `server.properties`; the files live in `trainer/runs/` (not in git).
+  `server.properties`; the files live in `trainer/runs/` (not in git). `blueprint.adapt=false` turns
+  the adaptation layer off (better against strong players); `blueprint.turn.iterations` turns on turn
+  search (`TurnSolver`, a port of `trainer/src/holdem/turn.rs`). poker-ai starts no threads: a turn
+  solve runs its 48 river cards through `Parallel`, which the server backs with `TurnSearchThreads`.
+  Turn search is safe re-solving (Maxmargin) unless `blueprint.turn.safe=false`. On searched streets
+  an opponent's off-tree bet is solved at its real size (`AbstractHand.withExtra`, `Search.exactSizes`).
+- Slumbot (`SlumbotMain`, `SlumbotMatch`, `SlumbotHand` in `poker-ai` arena) plays the Expert bot against
+  slumbot.com's public API (https://slumbot.com/slumbot/api: `new_hand`, `act`, `login`; 200 bb deep;
+  `bN` means a street total of N). It sends traffic to an outside server: never start it without the
+  user's go-ahead. `SlumbotHand` turns Slumbot's action string into our server messages, so the bot is
+  fed through its usual `TableObserver`. `EngineSlumbot` (test sources) is a stand-in server refereed by
+  our engine; `SlumbotEngineTest` checks the client against the engine over thousands of random hands.
+  Every hand is appended to a JSON-lines log. Play it with a deep-tree blueprint: a shallow one plays
+  Slumbot's 200 bb with a 100 bb strategy.
+- Game trees: `trainer/src/holdem/game.rs` (`Tree`: `SHALLOW` 100 bb, the tree of every older blueprint;
+  `DEEP` 200 bb with opens to 2, 2.5, 3 and 4 bb and 3-bets of 1 or 1.5 pots) and its Java twin
+  `GameTree`. `trainer holdem --tree deep` trains on the deep tree; blueprint files (`HOLDEMB2`) record
+  their tree and the Java bot starts from it (`AbstractHand.start(tree)`); old `HOLDEMBP` files load as
+  shallow. A table slot holds at most 7 actions (`MAX_ACTIONS`); `AbstractHand.EXTRA` (15) is above
+  every tree's raises. Deep-tree fixtures are the `deepstate` lines of `blueprint-fixtures.txt`.
 - A bot's memory of opponents (`OpponentBook`, inside its `TableObserver`) may hold only what the
   whole table saw. Hole cards go in only from a `Showdown` message. Never feed it from `HandRecord`,
   the database or the engine.

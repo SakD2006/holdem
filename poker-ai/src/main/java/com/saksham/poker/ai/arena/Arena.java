@@ -4,6 +4,7 @@ import com.saksham.poker.ai.BotStrategy;
 import com.saksham.poker.ai.Decision;
 import com.saksham.poker.ai.Observation;
 import com.saksham.poker.ai.TableObserver;
+import com.saksham.poker.ai.Tendencies;
 import com.saksham.poker.common.action.Bet;
 import com.saksham.poker.common.action.Call;
 import com.saksham.poker.common.action.Check;
@@ -105,8 +106,30 @@ public final class Arena {
         return names;
     }
 
+    /**
+     * What entrant {@code learner} has noted about entrant {@code subject} after one table of
+     * {@code hands} hands on this thread: the beliefs an adapting bot would hold at that point.
+     */
+    public Tendencies learnedAbout(int learner, int subject, int hands, long seed) {
+        TableObserver[] memory = freshMemory();
+        playTable(hands, seed, memory);
+        return memory[learner].book().tendencies(subject);
+    }
+
+    private TableObserver[] freshMemory() {
+        TableObserver[] memory = new TableObserver[entrants.size()];
+        for (int entrant = 0; entrant < memory.length; entrant++) {
+            memory[entrant] = new TableObserver();
+        }
+        return memory;
+    }
+
     /** One table, one thread: plays its share of the hands from start to finish. */
     private ArenaResult playTable(int hands, long seed) {
+        return playTable(hands, seed, freshMemory());
+    }
+
+    private ArenaResult playTable(int hands, long seed, TableObserver[] memory) {
         int players = entrants.size();
         Random random = new Random(seed);
         List<Card> cards = new ArrayList<>(Deck.standardOrder());
@@ -117,12 +140,8 @@ public final class Arena {
         double[] won = new double[players];
         double[] wonSquared = new double[players];
         int illegal = 0;
-        // Each bot keeps one observer for the whole match, so what it learns about an opponent in
-        // one hand is still there in the next, as it is at a real table.
-        TableObserver[] memory = new TableObserver[players];
-        for (int entrant = 0; entrant < players; entrant++) {
-            memory[entrant] = new TableObserver();
-        }
+        // Each bot keeps one observer for the whole match (memory), so what it learns about an
+        // opponent in one hand is still there in the next, as it is at a real table.
         for (int handNo = 1; handNo <= hands; handNo++) {
             Collections.shuffle(cards, random);
             Collections.shuffle(seating, random); // seating.get(seat) = which entrant sits there

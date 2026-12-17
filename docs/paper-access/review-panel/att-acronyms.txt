@@ -1,0 +1,29 @@
+### Acronym check (advisory; no reply needed)
+Coverage: body (partial)
+Not in this input: English abstract, Chinese abstract.
+Not checked:
+- Body, line 15: NLHE (the initials before its parentheses do not spell it)
+- Body, line 37: MCCFR (the initials before its parentheses do not spell it)
+- Body, line 88: CFR (the initials before its parentheses do not spell it)
+- Body, line 147: AIVAT (the initials before its parentheses do not spell it)
+- Body, line 252: LBR (the initials before its parentheses do not spell it)
+- Body, line 1307: IJCAI (the initials before its parentheses do not spell it)
+- Body, line 1335: ICML (the initials before its parentheses do not spell it)
+- Body, line 1399: AAMAS (the initials before its parentheses do not spell it)
+- Body, line 1416: AAAI (the initials before its parentheses do not spell it)
+- Body, line 1424: UAI (the initials before its parentheses do not spell it)
+- Body, line 1461: OOPSLA (the initials before its parentheses do not spell it)
+
+| Scope | Line | Rule | Acronym | Uses |
+|---|---|---|---|---|
+| Body | 97 | Not defined | DREAM | 2 |
+| Body | 110 | Not defined | ReBeL | 5 |
+| Body | 312 | Not defined | MB | 1 |
+| Body | 338 | Not defined | WALK | 4 |
+| Body | 547 | Not defined | FP | 2 |
+| Body | 584 | Not defined | XOR | 2 |
+| Body | 1330 | Not defined | VR | 1 |
+| Body | 1335 | Not defined | PMLR | 2 |
+| Body | 1346 | Not defined | NL | 1 |
+| Body | 1349 | Not defined | WS | 1 |
+| Body | 1442 | Not defined | ACM | 2 |

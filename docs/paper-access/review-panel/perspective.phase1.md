@@ -1,0 +1,24 @@
+## Contract Paraphrase
+
+D1 (methodology_rigor). Seen from a cross-disciplinary angle, this asks whether the study design, the handling of data and the statistical reporting would convince a careful reader from a neighbouring field such as security games, negotiation agents or other sequential decision-making under hidden information, not only a poker specialist. Margins, paired comparisons and the ability to rerun the work (scripts, seeds, code and data) are what let an outsider trust and reuse results. I am not eligible to score this dimension; it belongs to the methodology reviewer, and I note it only so the panel shares one reading of the contract.
+
+D2 (domain_accuracy). This asks whether the claims match current evidence in AI for imperfect-information games, whether prior work is represented fairly, and whether domain terms and reported results are used correctly. For adjacent-field readers this matters because a misdescribed baseline or a misused term spreads into the fields that borrow from poker AI. I am not eligible to score this dimension; it belongs to the domain reviewer.
+
+D3 (argumentative_coherence). This asks whether the central thesis holds together, whether the evidence actually carries each claim, and whether any reasoning error undermines the main argument. From my angle, the most common weak point is the step from "this works in our setting" to "this lesson generalizes", which is a coherence issue as well as a relevance one. I am not eligible to score this dimension; it belongs to the devil's advocate and methodology reviewers.
+
+D4 (cross_disciplinary_relevance). This is my dimension. It asks whether the framing, definitions and implications can be followed by readers from adjacent fields, and whether any claim that reaches beyond the paper's own domain is backed by argument or evidence and not just stated. For a paper in this field, I read that as four questions. Can a reader without poker background follow the key metrics and terms? Is there a reusable lesson, such as a diagnosis method, an adaptation approach, or a way to account for what safety costs, that carries over to other imperfect-information settings? Are claims of low cost backed by honest compute and time accounting that would let another lab budget a replication? Are the practical and ethical implications of releasing a strong agent addressed?
+
+D5 (writing_and_structure). This asks whether the manuscript is well organized, clearly written, has good figures and tables, and follows venue conventions. For an outside reader, structure decides whether the transferable parts can be found at all. I am not eligible to score this dimension; it belongs to the journal-fit reviewer.
+
+D6 (venue_fit_and_contribution). This asks whether the manuscript suits the configured venue (IEEE Access, a broad engineering readership) and makes an original and significant contribution for that readership. Breadth of readership makes cross-field accessibility part of contribution here, but the judgment is not mine to score; it belongs to the journal-fit reviewer.
+
+## Scoring Plan
+
+### D4: cross_disciplinary_relevance
+dimension_id: D4
+what_to_look_for: Key game-theoretic and evaluation terms (exploitability measures, best-response metrics, units per hand, abstraction, re-solving) defined or glossed so a non-poker reader can follow; an explicit statement of what lesson transfers to other imperfect-information or multi-agent domains (for example security games or negotiation) and under what assumptions; low-cost claims supported by concrete compute accounting (hardware, wall-clock training and evaluation time, time and memory per decision) that another group could use to budget a replication; the trade-off between adapting to opponents and staying safe framed in terms usable outside poker; a discussion of practical and ethical implications (use on real-money platforms, open release of a strong agent, mitigations) proportionate to the strength claimed.
+what_triggers_block: The paper makes explicit claims of generality, transfer or low cost beyond its own setting that are unsupported or contradicted by its own accounting, or core metrics and terms are used without definition so that adjacent-field readers cannot interpret the main results, or releasing a strong poker agent is presented with no consideration at all of misuse on real-money platforms.
+what_triggers_warn: Transfer beyond poker is mentioned only in passing or left implicit with no stated assumptions, compute and time accounting is partial (for example training cost given but evaluation or per-decision cost missing), some specialist terms are left unglossed, or ethical and practical discussion exists but is brief or not tied to concrete mitigations.
+criteria_binding_unavailable
+
+[CONTRACT-ACKNOWLEDGED]

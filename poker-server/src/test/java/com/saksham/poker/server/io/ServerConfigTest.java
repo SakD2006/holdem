@@ -91,4 +91,28 @@ class ServerConfigTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new ServerConfig(tooBig))
                 .withMessageContaining("http.port").withMessageContaining("70000");
     }
+
+    @Test
+    void turnSearchIsOffUnlessAskedForAndSafeWhenOn() {
+        ServerConfig defaults = new ServerConfig(new Properties());
+        assertThat(defaults.blueprintTurnIterations()).isZero();
+        assertThat(defaults.blueprintTurnSafe()).isTrue();
+        Properties on = new Properties();
+        on.setProperty("blueprint.turn.iterations", "100");
+        on.setProperty("blueprint.turn.safe", "false");
+        assertThat(new ServerConfig(on).blueprintTurnIterations()).isEqualTo(100);
+        assertThat(new ServerConfig(on).blueprintTurnSafe()).isFalse();
+    }
+
+    @Test
+    void expertBotsAdaptUnlessToldNotTo() {
+        assertThat(new ServerConfig(new Properties()).blueprintAdapt()).isTrue();
+        Properties off = new Properties();
+        off.setProperty("blueprint.adapt", "false");
+        assertThat(new ServerConfig(off).blueprintAdapt()).isFalse();
+        Properties muddled = new Properties();
+        muddled.setProperty("blueprint.adapt", "sometimes");
+        assertThatIllegalArgumentException().isThrownBy(() -> new ServerConfig(muddled))
+                .withMessageContaining("blueprint.adapt").withMessageContaining("sometimes");
+    }
 }

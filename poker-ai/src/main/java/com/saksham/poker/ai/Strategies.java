@@ -1,7 +1,9 @@
 package com.saksham.poker.ai;
 
 import com.saksham.poker.ai.blueprint.AdaptiveBlueprintStrategy;
+import com.saksham.poker.ai.blueprint.BlueprintStrategy;
 import com.saksham.poker.ai.blueprint.BlueprintTable;
+import com.saksham.poker.ai.blueprint.Parallel;
 import com.saksham.poker.ai.blueprint.CardBuckets;
 import com.saksham.poker.common.protocol.dto.BotLevel;
 
@@ -39,6 +41,39 @@ public final class Strategies {
      * @param resolveIterations iterations of river re-solving, or 0 to play the river buckets
      */
     public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations) {
-        return new AdaptiveBlueprintStrategy(buckets, blueprint, new AdaptiveStrategy(HARD_DEALS), resolveIterations);
+        return expert(buckets, blueprint, resolveIterations, true);
+    }
+
+    /**
+     * The Expert level, with or without its adaptation layer. Without it the bot plays the
+     * blueprint (river re-solved) whoever it faces: harder to exploit, which matters against
+     * strong players, who punish its deviations.
+     *
+     * @param adapt whether to bend the blueprint toward each opponent's habits
+     */
+    public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
+            boolean adapt) {
+        return expert(buckets, blueprint, resolveIterations, 0, adapt, Parallel.SEQUENTIAL);
+    }
+
+    /**
+     * The Expert level, with turn search if {@code turnIterations} is above 0: the turn and river
+     * re-solved for every hand when the turn card comes ({@code TurnSolver}), its river cards run
+     * on {@code parallel}.
+     */
+    public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
+            int turnIterations, boolean adapt, Parallel parallel) {
+        return expert(buckets, blueprint, resolveIterations, turnIterations, false, adapt, parallel);
+    }
+
+    /** As above; with {@code safeTurn}, the turn is re-solved safely (Maxmargin). */
+    public static BotStrategy expert(CardBuckets buckets, BlueprintTable blueprint, int resolveIterations,
+            int turnIterations, boolean safeTurn, boolean adapt, Parallel parallel) {
+        AdaptiveStrategy fallback = new AdaptiveStrategy(HARD_DEALS);
+        return adapt
+                ? new AdaptiveBlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, safeTurn,
+                        parallel)
+                : new BlueprintStrategy(buckets, blueprint, fallback, resolveIterations, turnIterations, safeTurn,
+                        parallel);
     }
 }

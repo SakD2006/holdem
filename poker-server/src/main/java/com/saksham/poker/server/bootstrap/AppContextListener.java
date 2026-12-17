@@ -18,6 +18,7 @@ import com.saksham.poker.server.io.ServerConfig;
 import com.saksham.poker.server.lan.DiscoveryResponder;
 import com.saksham.poker.server.lan.NetworkInfo;
 import com.saksham.poker.server.player.BotService;
+import com.saksham.poker.server.player.TurnSearchThreads;
 import com.saksham.poker.server.room.AsyncRoomStore;
 import com.saksham.poker.server.room.RoomCodeGenerator;
 import com.saksham.poker.server.room.RoomManager;
@@ -55,6 +56,7 @@ public class AppContextListener implements ServletContextListener {
     private DataSourceProvider database;
     private ScheduledExecutorService timers;
     private ScheduledExecutorService botThinkers;
+    private TurnSearchThreads turnSearch;
     private AsyncRoomStore roomStore;
     private HandRecordWriter handWriter;
     private RoomManager roomManager;
@@ -112,8 +114,9 @@ public class AppContextListener implements ServletContextListener {
             thread.setDaemon(true);
             return thread;
         });
+        turnSearch = new TurnSearchThreads(Runtime.getRuntime().availableProcessors());
         BotService bots = new BotService(new BotAccountDao(dataSource), roomManager, botThinkers,
-                config.botThinkMinMs(), config.botThinkMaxMs(), BlueprintFiles.load(config));
+                config.botThinkMinMs(), config.botThinkMaxMs(), BlueprintFiles.load(config, turnSearch));
         new AppContext(config, sessions, roomService, roomManager, hands, rooms, connections, bots,
                 new MessageCodec()).storeIn(servletContext);
 
@@ -155,6 +158,9 @@ public class AppContextListener implements ServletContextListener {
         }
         if (botThinkers != null) {
             botThinkers.shutdownNow();
+        }
+        if (turnSearch != null) {
+            turnSearch.close();
         }
         if (timers != null) {
             timers.shutdownNow();

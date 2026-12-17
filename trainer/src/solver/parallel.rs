@@ -16,8 +16,9 @@ use crate::game::{Game, InfoKey, Turn};
 use crate::rng::Rng;
 use crate::solver::Policy;
 
-/// The most actions an information set may have in a shared table.
-pub const MAX_ACTIONS: usize = 6;
+/// The most actions an information set may have in a shared table. Seven keeps a slot within 128
+/// bytes.
+pub const MAX_ACTIONS: usize = 7;
 
 /// One information set: its key and, for each action, regret and strategy sum (f64 bits).
 /// 64-bit floats matter: at the busiest nodes the sums reach tens of millions, where a 32-bit
@@ -28,6 +29,8 @@ struct Slot {
     regrets: [AtomicU64; MAX_ACTIONS],
     sums: [AtomicU64; MAX_ACTIONS],
 }
+
+const _: () = assert!(std::mem::size_of::<Slot>() == 128);
 
 /// A fixed-size hash table of information sets that many threads can use at once.
 pub struct SharedTable {
@@ -149,14 +152,18 @@ impl SharedTable {
 }
 
 impl SharedTable {
-    /// Writes the average strategy: every information set's key and strategy sums.
-    pub fn save_strategy(&self, path: &std::path::Path) -> std::io::Result<usize> {
+    /// Writes the average strategy: every information set's key and strategy sums. The header
+    /// names the game tree (`tree`, a [`crate::holdem::game::Tree`] id) and the number of sums per
+    /// entry.
+    pub fn save_strategy(&self, path: &std::path::Path, tree: u8) -> std::io::Result<usize> {
         use std::io::Write;
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
         let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
         out.write_all(Blueprint::MAGIC)?;
+        out.write_all(&(tree as u32).to_le_bytes())?;
+        out.write_all(&(MAX_ACTIONS as u32).to_le_bytes())?;
         out.write_all(&(self.len() as u64).to_le_bytes())?;
         let mut written = 0;
         for slot in &self.slots {
@@ -179,34 +186,54 @@ impl SharedTable {
 /// A trained strategy read back from a file: for each information set, its strategy sums.
 pub struct Blueprint {
     sums: std::collections::HashMap<u64, [f32; MAX_ACTIONS]>,
+    tree: u8,
 }
 
 impl Blueprint {
-    const MAGIC: &'static [u8; 8] = b"HOLDEMBP";
+    /// Files with a header naming the tree and the entry width.
+    const MAGIC: &'static [u8; 8] = b"HOLDEMB2";
+    /// Older files: the shallow tree, six sums per entry, no header beyond the count.
+    const MAGIC_V1: &'static [u8; 8] = b"HOLDEMBP";
 
     pub fn load(path: &std::path::Path) -> std::io::Result<Blueprint> {
         use std::io::Read;
+        let bad = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_string());
         let mut input = std::io::BufReader::new(std::fs::File::open(path)?);
         let mut magic = [0u8; 8];
         input.read_exact(&mut magic)?;
-        if &magic != Self::MAGIC {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "not a blueprint file"));
-        }
+        let mut bytes4 = [0u8; 4];
         let mut bytes8 = [0u8; 8];
+        let (tree, width) = if &magic == Self::MAGIC {
+            input.read_exact(&mut bytes4)?;
+            let tree = u32::from_le_bytes(bytes4);
+            input.read_exact(&mut bytes4)?;
+            (tree, u32::from_le_bytes(bytes4) as usize)
+        } else if &magic == Self::MAGIC_V1 {
+            (0, 6)
+        } else {
+            return Err(bad("not a blueprint file"));
+        };
+        if width > MAX_ACTIONS || tree > u8::MAX as u32 {
+            return Err(bad("a blueprint file this trainer cannot read"));
+        }
         input.read_exact(&mut bytes8)?;
         let count = u64::from_le_bytes(bytes8) as usize;
         let mut sums = std::collections::HashMap::with_capacity(count);
-        let mut bytes4 = [0u8; 4];
         // The count is only a hint: slots claimed during writing may add a few.
         while input.read_exact(&mut bytes8).is_ok() {
             let mut entry = [0f32; MAX_ACTIONS];
-            for x in entry.iter_mut() {
+            for x in entry.iter_mut().take(width) {
                 input.read_exact(&mut bytes4)?;
                 *x = f32::from_le_bytes(bytes4);
             }
             sums.insert(u64::from_le_bytes(bytes8), entry);
         }
-        Ok(Blueprint { sums })
+        Ok(Blueprint { sums, tree: tree as u8 })
+    }
+
+    /// The id of the game tree the strategy was trained on.
+    pub fn tree(&self) -> u8 {
+        self.tree
     }
 
     pub fn len(&self) -> usize {
