@@ -31,6 +31,7 @@ use super::game::{Holdem, HoldemState, ALL_IN, BIG_BLIND, CALL, FOLD, RAISE};
 use super::net::ValueNet;
 use super::play::strategy_or_call;
 use crate::game::{Actions, Game, InfoKey, Turn};
+use crate::rng::Rng;
 use crate::solver::Policy;
 
 /// Hands are left out of a subgame when both players hold them with less than this share of
@@ -533,6 +534,43 @@ pub fn solve_net(
         None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
         HAND_FLOOR,
         Some(net),
+        None,
+    )
+}
+
+/// How many river cards each iteration visits (a divisor of 48) and the seed that orders them.
+/// The cards come from a shuffled deck, reshuffled when it runs out, so each is visited equally
+/// often; what the visited cards return counts 48/`per_iteration` times, an unbiased estimate of
+/// the sum over all of them.
+#[derive(Clone, Copy, Debug)]
+pub struct RiverSampling {
+    pub per_iteration: usize,
+    pub seed: u64,
+}
+
+/// As `solve`, visiting only some river cards in each iteration (`RiverSampling`). Each river
+/// card discounts its tables by its own number of visits.
+pub fn solve_sampled(
+    game: &Holdem,
+    root: &HoldemState,
+    board: &[Card; 4],
+    ranges: [&[f64]; 2],
+    iterations: usize,
+    threads: usize,
+    sampling: RiverSampling,
+) -> TurnSolution {
+    solve_core(
+        game,
+        root,
+        board,
+        ranges,
+        iterations,
+        threads,
+        Discount::DEFAULT,
+        None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
+        HAND_FLOOR,
+        None,
+        Some(sampling),
     )
 }
 
@@ -572,6 +610,7 @@ pub fn solve_with(
         None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
         HAND_FLOOR,
         None,
+        None,
     )
 }
 
@@ -598,6 +637,7 @@ pub fn solve_river_deal(
         Discount::DEFAULT,
         None::<(usize, Safety, fn(&Hands, &[f32]) -> Vec<f32>)>,
         0.0,
+        None,
         None,
     )
 }
@@ -640,6 +680,7 @@ pub fn solve_safe<P: Policy>(
         Some((opponent, safety, values)),
         HAND_FLOOR,
         net,
+        None,
     )
 }
 
@@ -851,6 +892,7 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
     alternative: Option<(usize, Safety, F)>,
     hand_floor: f64,
     net: Option<&ValueNet>,
+    sampling: Option<RiverSampling>,
 ) -> TurnSolution {
     // On the turn before anyone acts, or (for `solve_river_deal`) when the turn's betting is over
     // and the river is still to come.
@@ -882,8 +924,15 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
         let by_combo = game.bucketer().range_buckets(board);
         NetLeaf { net, bucket: hands.combo.iter().map(|c| by_combo[*c] as usize).collect() }
     });
-    let walker =
-        Walker { nodes: &tree.nodes, hands: &hands, threads: threads.max(1), deals: tree.deals, leaf: leaf.as_ref() };
+    let visited = sampling.map_or(RIVERS, |s| s.per_iteration);
+    let walker = Walker {
+        nodes: &tree.nodes,
+        hands: &hands,
+        threads: threads.max(1),
+        deals: tree.deals,
+        leaf: leaf.as_ref(),
+        met: RIVERS_PER_PAIR * visited as f32 / RIVERS as f32,
+    };
     let mut gadget = alternative.map(|(player, safety, values)| Gadget {
         player,
         safety,
@@ -894,7 +943,25 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
             Safety::Maxmargin => Table::new(1, n),
         },
     });
+    let all: Vec<usize> = (0..RIVERS).collect();
+    let mut deck = sampling.map(|s| {
+        assert!(s.per_iteration > 0 && RIVERS % s.per_iteration == 0, "a divisor of 48 river cards an iteration");
+        (Rng::new(s.seed), all.clone(), s.per_iteration)
+    });
+    let mut visits = [0usize; RIVERS];
     for t in 1..=iterations {
+        let cards: Vec<usize> = match &mut deck {
+            None => all.clone(),
+            Some((rng, order, k)) => {
+                let at = (t - 1) * *k % RIVERS;
+                if at == 0 {
+                    for i in (1..RIVERS).rev() {
+                        order.swap(i, (rng.next_f64() * (i + 1) as f64) as usize);
+                    }
+                }
+                order[at..at + *k].to_vec()
+            }
+        };
         for traverser in 0..2 {
             let (mut own, mut opponent) = (reach[traverser].clone(), reach[1 - traverser].clone());
             // With a gadget, its player enters the subgame with the weights the gadget chooses.
@@ -921,7 +988,7 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
                 }
             }
             let dealt =
-                walker.rivers(&turn, &rivers, traverser, sums_with.as_deref().unwrap_or(&own), &opponent);
+                walker.rivers(&turn, &rivers, &cards, traverser, sums_with.as_deref().unwrap_or(&own), &opponent);
             let value =
                 walker.turn(&mut turn, &dealt, 0, traverser, sums_with.as_deref().unwrap_or(&own), &opponent);
             if let (Some(g), Some(c)) = (gadget.as_mut(), &choice) {
@@ -938,7 +1005,13 @@ fn solve_core<F: FnOnce(&Hands, &[f32]) -> Vec<f32>>(
         if let Some(g) = gadget.as_mut() {
             g.table.discount(positive, negative, average);
         }
-        walker.each_river(&rivers, |_, store| {
+        cards.iter().for_each(|&r| visits[r] += 1);
+        walker.each_river(&rivers, &cards, |r, store| {
+            // Equal to `t`, and so to the turn's weights, when every card is visited every time.
+            let v = visits[r] as f64;
+            let weight = |power: f64| (v.powf(power) / (v.powf(power) + 1.0)) as f32;
+            let (positive, negative) = (weight(discount.alpha), weight(discount.beta));
+            let average = (v / (v + 1.0)).powf(discount.gamma) as f32;
             store.tables.iter_mut().for_each(|table| table.discount(positive, negative, average));
         });
     }
@@ -1084,6 +1157,9 @@ struct Walker<'a> {
     threads: usize,
     deals: usize,
     leaf: Option<&'a NetLeaf<'a>>,
+    /// What a sum over the visited river cards is divided by: 44 when all 48 are visited, and
+    /// in proportion when fewer are.
+    met: f32,
 }
 
 /// A value network and the turn bucket of each of the subgame's hands.
@@ -1127,20 +1203,22 @@ impl NetLeaf<'_> {
 type Dealt = Vec<Vec<Vec<f32>>>;
 
 impl Walker<'_> {
-    /// The first pass: walks every river card's part of the tree and returns its values at each
-    /// deal.
+    /// The first pass: walks the part of the tree of each river card in `cards` and returns its
+    /// values at each deal.
     fn rivers(
         &self,
         tables: &[Table],
         rivers: &[Mutex<RiverStore>],
+        cards: &[usize],
         traverser: usize,
         own: &[f32],
         opponent: &[f32],
     ) -> Dealt {
         let n = self.hands.len();
         let strategies: Vec<Vec<f32>> = tables.iter().map(|t| t.strategy(t.regrets.len() / n, n)).collect();
-        let dealt = Mutex::new(vec![Vec::new(); RIVERS]);
-        self.each_river(rivers, |r, store| {
+        // A card not visited returns nothing at each deal.
+        let dealt = Mutex::new(vec![vec![Vec::new(); self.deals]; RIVERS]);
+        self.each_river(rivers, cards, |r, store| {
             let mut out = vec![Vec::new(); self.deals];
             self.to_river(store, r, &strategies, 0, traverser, own, opponent, &mut out);
             dealt.lock().unwrap()[r] = out;
@@ -1219,7 +1297,7 @@ impl Walker<'_> {
                 for card in dealt {
                     out.iter_mut().zip(&card[node.slot]).for_each(|(o, x)| *o += x);
                 }
-                out.iter_mut().for_each(|o| *o /= RIVERS_PER_PAIR);
+                out.iter_mut().for_each(|o| *o /= self.met);
                 out
             }
             Kind::Decision { player, children, .. } => {
@@ -1271,15 +1349,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Runs `work` once for every river card, on up to `threads` threads. Each thread takes the
+    /// Runs `work` once for every river card in `cards`, on up to `threads` threads. Each thread takes the
     /// next card no one has taken, so fast and slow cores share the work evenly.
-    fn each_river(&self, rivers: &[Mutex<RiverStore>], work: impl Fn(usize, &mut RiverStore) + Sync) {
+    fn each_river(&self, rivers: &[Mutex<RiverStore>], cards: &[usize], work: impl Fn(usize, &mut RiverStore) + Sync) {
         let next = AtomicUsize::new(0);
         let run = || loop {
-            let r = next.fetch_add(1, Ordering::Relaxed);
-            if r >= RIVERS {
-                break;
-            }
+            let Some(&r) = cards.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
             work(r, &mut rivers[r].lock().unwrap());
         };
         if self.threads <= 1 {
@@ -1287,7 +1362,7 @@ impl Walker<'_> {
         } else {
             let run = &run;
             thread::scope(|scope| {
-                for _ in 0..self.threads.min(RIVERS) {
+                for _ in 0..self.threads.min(cards.len()) {
                     scope.spawn(run);
                 }
             });
@@ -1334,6 +1409,29 @@ mod tests {
             (short.exploitability([&range, &range], &board), long.exploitability([&range, &range], &board));
         assert!(b < a / 2.0, "10 iterations {a}, 150 iterations {b}");
         assert!(b < 0.12, "exploitability {b} big blinds");
+    }
+
+    #[test]
+    fn sampling_river_cards_converges_and_visiting_all_changes_nothing() {
+        let game = Holdem::new(Arc::new(CategoryBuckets));
+        let c = parse("Kh 9d 5c 2s");
+        let board = [c[0], c[1], c[2], c[3]];
+        let root = turn_root(&game, &[c[0], c[1], c[2], c[3], 0]);
+        let range = uniform(&board);
+        let r: [&[f64]; 2] = [&range, &range];
+        let left = |s: &TurnSolution| s.exploitability(r, &board);
+        let sampled = |iterations, per_iteration, threads| {
+            solve_sampled(&game, &root, &board, r, iterations, threads, RiverSampling { per_iteration, seed: 5 })
+        };
+        let exact = left(&solve(&game, &root, &board, r, 20, 4));
+        let all = left(&sampled(20, 48, 4));
+        assert!((exact - all).abs() < 0.02 * exact, "every card: {all}, exact {exact}");
+        let (short, long) = (left(&sampled(40, 12, 4)), left(&sampled(400, 12, 4)));
+        assert!(long < short / 2.0 && long < 0.2, "40 iterations {short}, 400 iterations {long}");
+        let (one, many) = (sampled(8, 12, 1), sampled(8, 12, 5));
+        for c in (0..1326).filter(|c| one.hand_of_combo[*c].is_some()) {
+            assert_eq!(one.probs(&game, &root, c), many.probs(&game, &root, c));
+        }
     }
 
     #[test]
@@ -1537,6 +1635,7 @@ mod safety {
             Some((0, Safety::Maxmargin, move |_: &Hands, _: &[f32]| given)),
             HAND_FLOOR,
             None,
+            None,
         );
         let (unsafe_worst, unsafe_total) = excess(&unsafe_, &board, &bot, &allowed, &real);
         let (safe_worst, safe_total) = excess(&safe, &board, &bot, &allowed, &real);
@@ -1572,6 +1671,7 @@ mod safety {
                     Discount::DEFAULT,
                     Some((0, safety, move |_: &Hands, _: &[f32]| given)),
                     HAND_FLOOR,
+                    None,
                     None,
                 );
                 let (sw, st) = excess(&safe, &board, &bot, &allowed, &real);

@@ -61,7 +61,7 @@ P2 = polish. Parts are in the order to do them.
 
 - [x] **S1. Find the largest leak with river re-solving on.** LBR by street (h200, 60M): flop
   −9 ±60, turn 190 ±56, river 7 ±64 (re-solved); after the flop 243 ±97. The turn is the target.
-- [ ] **S2. Turn search: solve the rest of the hand from the start of the turn,** for every hand of
+- [x] **S2. Turn search: solve the rest of the hand from the start of the turn,** for every hand of
   both ranges, with every river card (no depth limit; Libratus solved the turn and river this way).
   First in the trainer (Rust: extend `resolve.rs` with a river chance node), measured with
   `trainer lbr --resolve-turn`, then port to Java (`RiverSolver` → a turn solver) and check it
@@ -71,13 +71,13 @@ P2 = polish. Parts are in the order to do them.
   Trainer result (20,000 paired deals, seed 1, `experiments/lbr-turn.sh`): river search only
   513 ±154, turn and river search 69 ±151, difference −444 ±192. Below 100, but only 20k deals,
   and 12.3 h on 12 cores: needs a faster solver before 100k deals and before the Java port.
-- [ ] **S3. Safe re-solving** (was C1). Gadget or margin re-solving (Burch, Johanson and Bowling 2014;
+- [x] **S3. Safe re-solving** (was C1). Gadget or margin re-solving (Burch, Johanson and Bowling 2014;
   Moravčík et al. 2017; Brown and Sandholm 2017) instead of trusting the blueprint's ranges. Build
   a test opponent that deviates before the turn to exploit unsafe re-solving, and show the safe
   version resists it. (M)
   LBR with safe turn search (2026-12-09, 20,000 deals, `experiments/lbr-safe-turn.sh`): 158 ±154,
   +89 ±191 against unsafe turn search (within margin), −355 ±194 against river search alone. In the paper.
-- [ ] **S4. Off-tree bet sizes.** Professionals bet sizes the blueprint never saw (a third of the pot,
+- [x] **S4. Off-tree bet sizes.** Professionals bet sizes the blueprint never saw (a third of the pot,
   1.5 pots, odd raises). Re-solve after every real bet with that exact size in the subgame (nested
   subgame solving) instead of rounding it to a known size. Build a "size attacker" bot and an LBR
   whose bet sizes differ from the strategy's, and show the attack stops working. (M)
@@ -234,7 +234,8 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
   rerun and matches exactly; the others not rerun yet, and none writes the LaTeX table itself), kept in git (for example `docs/paper-access/
   experiments/`). It regenerates the numbers and the LaTeX table from raw output. No hand-copied
   numbers. (M)
-- [ ] **F3. Release the strategy and abstraction files** (git ignores them now) on Zenodo with a
+- [ ] **F3. Release the strategy and abstraction files** (2026-12-17: `release/make-release.sh` gathers
+  them with checksums and `release/ZENODO-README.md` describes them; upload and DOI still to do) (git ignores them now) on Zenodo with a
   DOI; tag the code at the same version and cite both in the Data and Code Availability section.
   IEEE also supports Code Ocean capsules. (S)
 - [ ] **F4. A compute and cost table** (started 2026-10-26: §VII "Compute", Table
@@ -330,9 +331,8 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 - [ ] **H1. Duplicate-submission check.** IEEE Access does not accept a paper under review
   elsewhere. Do not submit the ICGA version at the same time. An arXiv preprint is allowed: post
   it, and say so in the cover letter. (S)
-- [ ] **H2. Article processing charge.** IEEE Access charges an APC (US$2,160 in 2026; check the
-  current amount and whether VIT has an agreement or a waiver). Decide this before submitting.
-  (S)
+- [x] **H2. Article processing charge.** IEEE Access charges an APC (US$2,160 in 2026). Paid by
+  VIT (author's word, 2026-12-17); stated in the cover letter. (S)
 - [ ] **H3. Go through IEEE Access's own submission checklist** line by line (template, author
   details, photo, ORCID, keywords in alphabetical order, funding, conflict of interest,
   data availability, AI disclosure). (S)
@@ -346,7 +346,7 @@ easier to exploit). Only D2 is worth doing, as a safe mode; the rest only if tim
 - [ ] **H4. Similarity check.** Turnitin on 2026-11-02: 4% similarity, no source above 1%;
   7 "missing quotation" passages still to check in the online report; repeat on the final version. Run iThenticate or VIT's tool, and also compare against our own
   arXiv and report versions. (S)
-- [ ] **H5. Cover letter** (draft in `cover-letter.md`, 2026-12-07; fill its pending items): the contribution in 3 sentences, why Access, the preprint link and
+- [ ] **H5. Cover letter** (draft in `cover-letter.md`, 2026-12-07; claims matched to the revised paper 2026-12-17; fill its pending items): the contribution in 3 sentences, why Access, the preprint link and
   suggested reviewers (no conflicts). (S)
 - [ ] **H6. Internal review**: the professor and one other reader read the final PDF before
   submission; fix everything they flag. (M: their time)

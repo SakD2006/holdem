@@ -100,16 +100,51 @@ public class BlueprintStrategy extends BotStrategy {
         return "blueprint";
     }
 
+    /** One thing the bot may do, with how often it would do it. */
+    public record Option(Decision decision, double chance) {
+    }
+
     @Override
     protected Decision choose(Observation seen, Random random) {
+        Mix mix = mix(seen, random);
+        return mix == null ? fallback.decide(seen, random)
+                : real(mix.replay.hand, mix.legal[pick(mix.probs, random)], mix.replay.me, seen);
+    }
+
+    /**
+     * Everything the bot might do here and how often, likeliest first, each made legal. Empty where
+     * it cannot follow the hand in the blueprint's game and {@link #decide} would use the fallback.
+     */
+    public List<Option> options(Observation seen, Random random) {
+        Mix mix = mix(seen, random);
+        if (mix == null) {
+            return List.of();
+        }
+        java.util.Map<Decision, Double> chances = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < mix.legal.length; i++) {
+            if (mix.probs[i] > 0) {
+                chances.merge(real(mix.replay.hand, mix.legal[i], mix.replay.me, seen).madeLegal(seen), mix.probs[i],
+                        Double::sum);
+            }
+        }
+        return chances.entrySet().stream().map(e -> new Option(e.getKey(), e.getValue()))
+                .sorted(java.util.Comparator.comparingDouble(Option::chance).reversed()).toList();
+    }
+
+    /** The hand in the blueprint's game, its legal actions there and the chance of each. */
+    private record Mix(Replay replay, int[] legal, double[] probs) {
+    }
+
+    /** The bot's strategy for its hand, or null where it cannot follow the hand. */
+    private Mix mix(Observation seen, Random random) {
         HandHistory history = seen.history();
         if (!history.headsUp() || seen.holeCards().size() != 2 || history.bigBlindAmount() <= 0) {
-            return fallback.decide(seen, random);
+            return null;
         }
         Replay replay = Replay.of(seen, abstraction, table, temper(seen), turnIterations > 0 ? this::turn : null,
                 exactSizes && turnIterations > 0, exactSizes && resolveIterations > 0);
         if (replay == null) {
-            return fallback.decide(seen, random);
+            return null;
         }
         AbstractHand hand = replay.hand;
         int[] legal = hand.legalActions();
@@ -126,8 +161,7 @@ public class BlueprintStrategy extends BotStrategy {
             int bucket = abstraction.bucket(hand.street(), replay.hole[0], replay.hole[1], replay.board);
             probs = table.strategyOrCall(hand.key(bucket), legal);
         }
-        probs = adjust(seen, replay, legal, probs, random);
-        return real(hand, legal[pick(probs, random)], replay.me, seen);
+        return new Mix(replay, legal, adjust(seen, replay, legal, probs, random));
     }
 
     /**

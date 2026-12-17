@@ -72,6 +72,7 @@ SLF4J + Logback.
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.args="--hands 50000 --bots blueprint,adaptive --abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin"   # Expert (trained) bot
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.LbrMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --bot blueprint-adaptive --model caller --deals 20000"   # LBR against the playing bot (Java)
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.DecisionTimeMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp.bin --hands 60 --turn 100"   # Expert bot's decision time by street, and memory
+./advisor.sh                                                    # typed-in heads-up advisor (Expert bot): games against bots, agreed games, hand review; never against unaware people, never connected to a site
 ./mvnw -q -pl poker-ai -am compile exec:java -Dexec.mainClass=com.saksham.poker.ai.arena.SlumbotMain -Dexec.args="--abstraction trainer/runs/abstraction-h200.bin --blueprint trainer/runs/bp-h200-60000000.bin --hands 1000 --log trainer/runs/slumbot.jsonl"   # match against Slumbot (internet; ask the user first)
 (cd trainer && cargo test --release)                             # trainer: solvers checked on Kuhn and Leduc poker
 python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every solver, CSV + chart in trainer/runs/
@@ -84,6 +85,7 @@ python3 trainer/py/compare.py --game leduc --iterations 5000    # trainer: every
 (cd trainer && cargo run --release -- river-data --abstraction runs/abstraction-h500.bin --out runs/rv-0.bin --samples 20000)   # solved river situations to train a value network (~4 h)
 (cd trainer && .venv/bin/python py/value_net.py --data runs/rv-0.bin --out runs/river-net.bin)   # train it (needs torch and numpy in trainer/.venv)
 (cd trainer && cargo run --release -- net-check --abstraction runs/abstraction-h500.bin --net runs/river-net.bin --samples 100)   # turn search with the network against exact turn search
+(cd trainer && cargo run --release -- sample-check --abstraction runs/abstraction-h500.bin --plans 48x100,12x400 --reference 600 > runs/sample-check.txt && python3 experiments/sample_summary.py runs/sample-check.txt)   # turn solves by RIVERSxITERATIONS (0 rivers with --net: the network): time, exploitability, distance
 java -cp poker-common/target/classes:poker-engine/target/classes:poker-engine/target/test-classes \
      com.saksham.poker.engine.hand.EngineConsoleDemo            # print one random hand (after test-compile)
 ./mvnw verify -DexcludedTags=                                   # also run tests tagged db and perf

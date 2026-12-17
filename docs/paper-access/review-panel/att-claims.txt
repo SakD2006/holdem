@@ -1,0 +1,11 @@
+## Attachment: Reviewer Claim Check (advisory, #1002)
+
+The judge answered 49 of 49 findings from 5 reviewers: it marked 2 as contradicted, and 1 cannot be checked from the manuscript alone.
+
+The judge marked these findings as contradicted by the manuscript. The script checked only the words of each quote: that they occur in the manuscript, or, for words the finding quotes, that they do not. The judge gave the locations, and the script did not check them. Read each quote to decide:
+- Reviewer 1 · W13: Seeding-pitfall margins are not like for like, and the scope of the old generator is unclear
+  > “Results in this article use the corrected generator.” (Section V-C, A Pitfall in Seeding Parallel Generators, last sentence)
+- Reviewer 2 · W3: Safety claims are stated for the deployed agent, but only the turn solution is safe
+  > “Solving the river during play removes the leak and more than halves exploitability after the flop; solving from the turn as well lowers it by another 444 milli-big-blinds per hand.” (Abstract)
+
+The author decides what to do with each row. This check does not change the decision, the consensus counts, or the Revision Roadmap. The judge is the session model; as this judge, the #1002 contrast test passed Claude Opus 5.5 and Claude Fable 5.1 (gpt-6-astra and Gemini 4 Argon passed it in part one, through other transports); other models are untested.

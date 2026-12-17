@@ -44,6 +44,9 @@ public final class SlumbotHand {
             long maxRaiseTo) {
     }
 
+    private final long smallBlind;
+    private final long bigBlind;
+    private final long startStack;
     private final long handNo;
     private final int clientPos;
     private final List<Card> hole;
@@ -72,6 +75,18 @@ public final class SlumbotHand {
      * @param board the community cards so far
      */
     public SlumbotHand(long handNo, int clientPos, List<Card> hole, String action, List<Card> board) {
+        this(handNo, clientPos, hole, action, board, SMALL_BLIND, BIG_BLIND, STACK);
+    }
+
+    /** Replays a hand in the same notation at other stakes; {@code startStack} is each player's chips at the start. */
+    public SlumbotHand(long handNo, int clientPos, List<Card> hole, String action, List<Card> board, long smallBlind,
+            long bigBlind, long startStack) {
+        if (smallBlind <= 0 || bigBlind < smallBlind || startStack <= bigBlind) {
+            throw new IllegalArgumentException("Blinds must be positive and stacks larger than the big blind.");
+        }
+        this.smallBlind = smallBlind;
+        this.bigBlind = bigBlind;
+        this.startStack = startStack;
         if (clientPos != 0 && clientPos != 1) {
             throw new IllegalArgumentException("client_pos must be 0 or 1, got " + clientPos + ".");
         }
@@ -88,21 +103,21 @@ public final class SlumbotHand {
 
     private void start() {
         int button = seat(1);
-        messages.add(new HandStarted(handNo, button, button, seat(0), SMALL_BLIND, BIG_BLIND,
-                Map.of(0, STACK, 1, STACK)));
-        messages.add(new BlindPosted(seat(1), SMALL_BLIND, false, false));
-        messages.add(new BlindPosted(seat(0), BIG_BLIND, true, false));
+        messages.add(new HandStarted(handNo, button, button, seat(0), smallBlind, bigBlind,
+                Map.of(0, startStack, 1, startStack)));
+        messages.add(new BlindPosted(seat(1), smallBlind, false, false));
+        messages.add(new BlindPosted(seat(0), bigBlind, true, false));
         messages.add(new HoleCards(0, hole));
-        committed[0] = streetBet[0] = BIG_BLIND;
-        committed[1] = streetBet[1] = SMALL_BLIND;
-        currentBet = BIG_BLIND;
-        minRaise = BIG_BLIND;
+        committed[0] = streetBet[0] = bigBlind;
+        committed[1] = streetBet[1] = smallBlind;
+        currentBet = bigBlind;
+        minRaise = bigBlind;
         street = 0;
         toAct = 1;
     }
 
     private long stack(int pos) {
-        return STACK - committed[pos];
+        return startStack - committed[pos];
     }
 
     private boolean someoneAllIn() {
@@ -194,7 +209,7 @@ public final class SlumbotHand {
         streetBet[0] = streetBet[1] = 0;
         acted[0] = acted[1] = false;
         currentBet = 0;
-        minRaise = BIG_BLIND;
+        minRaise = bigBlind;
         toAct = 0;
         dealt = false;
         if (street <= 3) {
@@ -225,12 +240,22 @@ public final class SlumbotHand {
         return folded || street > 3;
     }
 
+    /** How many community cards must be out before anyone can act; more than the board has while a street waits. */
+    public int boardNeeded() {
+        return over() ? 0 : BOARD_SIZE[street];
+    }
+
     /** The bot's limits if it is the bot's turn, or null. */
     public Request request() {
-        if (over() || streetClosed || toAct != clientPos || street >= 1 && !dealt) {
+        return toAct == clientPos ? limits() : null;
+    }
+
+    /** The limits of whoever is to act, or null if nobody is (the hand is over or cards are due). */
+    public Request limits() {
+        if (over() || streetClosed || street >= 1 && !dealt) {
             return null;
         }
-        int me = clientPos;
+        int me = toAct;
         int other = 1 - me;
         long toCall = Math.min(stack(me), currentBet - streetBet[me]);
         long allInTo = streetBet[me] + stack(me);
@@ -238,7 +263,7 @@ public final class SlumbotHand {
         if (!mayRaise) {
             return new Request(toCall == 0, toCall, false, false, 0, 0);
         }
-        long fullRaiseTo = currentBet == 0 ? BIG_BLIND : currentBet + minRaise;
+        long fullRaiseTo = currentBet == 0 ? bigBlind : currentBet + minRaise;
         return new Request(toCall == 0, toCall, currentBet == 0, currentBet > 0, Math.min(fullRaiseTo, allInTo),
                 allInTo);
     }
@@ -250,7 +275,7 @@ public final class SlumbotHand {
             end.add(new Showdown(List.of(new ShownHandInfo(0, hole, ""), new ShownHandInfo(1, slumbotCards, ""))));
         }
         end.add(new HandEnded(List.of(), Map.of(0, winnings, 1, -winnings),
-                Map.of(0, STACK + winnings, 1, STACK - winnings)));
+                Map.of(0, startStack + winnings, 1, startStack - winnings)));
         return end;
     }
 

@@ -408,6 +408,82 @@ pub fn check_turn(
     }
 }
 
+/// One way of solving a turn: river cards visited an iteration (48 is all of them, 0 is none: a
+/// value network values the river), iterations.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SolvePlan {
+    pub rivers: usize,
+    pub iterations: usize,
+}
+
+/// How a plan did on one situation.
+pub struct PlanResult {
+    pub seconds: f64,
+    /// What a best response wins from the solution inside the subgame, as a share of the pot.
+    pub exploitability: f64,
+    /// Range-weighted distance of the first action's strategy from the reference's.
+    pub distance: f64,
+}
+
+/// Solves situation `index` of `check_turn` exactly with `reference` iterations, then by each
+/// plan. Returns the pot (bb), the reference's exploitability (share of the pot) and the results.
+pub fn check_sampling(
+    game: &Holdem,
+    index: usize,
+    seed: u64,
+    reference: usize,
+    plans: &[SolvePlan],
+    net: Option<&ValueNet>,
+    threads: usize,
+) -> (f64, f64, Vec<PlanResult>) {
+    let mut rng = Rng::stream(seed, index as u64);
+    let cards = deal(&mut rng, 4);
+    let board = [cards[0], cards[1], cards[2], cards[3]];
+    let root = betting_state(game, &board, &mut rng, 2);
+    let order = by_strength(&board);
+    let ranges: [Vec<f64>; 2] = std::array::from_fn(|_| random_range(&order, &mut rng));
+    let r = [&ranges[0][..], &ranges[1][..]];
+    let pot = root.pot() as f64 / BIG_BLIND as f64;
+    let Turn::Player(p) = game.turn(&root) else { unreachable!() };
+    let first_action =
+        |s: &turn::TurnSolution| -> Vec<Option<Vec<f64>>> { (0..1326).map(|c| s.probs(game, &root, c)).collect() };
+    let (truth, floor) = {
+        let s = turn::solve(game, &root, &board, r, reference, threads);
+        (first_action(&s), s.exploitability(r, &board) / pot)
+    };
+    let results = plans
+        .iter()
+        .enumerate()
+        .map(|(k, plan)| {
+            let started = Instant::now();
+            let s = if plan.rivers == 0 {
+                let net = net.expect("a plan without rivers needs a network");
+                turn::solve_net(game, &root, &board, r, plan.iterations, threads, net)
+            } else if plan.rivers == 48 {
+                turn::solve(game, &root, &board, r, plan.iterations, threads)
+            } else {
+                let sampling = turn::RiverSampling {
+                    per_iteration: plan.rivers,
+                    seed: seed ^ ((index as u64) << 20 | (k as u64) << 8),
+                };
+                turn::solve_sampled(game, &root, &board, r, plan.iterations, threads, sampling)
+            };
+            let seconds = started.elapsed().as_secs_f64();
+            let (mut sum, mut weight) = (0.0, 0.0);
+            for (c, (a, b)) in first_action(&s).iter().zip(&truth).enumerate() {
+                if let (Some(a), Some(b)) = (a, b) {
+                    sum += ranges[p][c] * 0.5 * a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f64>();
+                    weight += ranges[p][c];
+                }
+            }
+            // A network's solution has no river to evaluate.
+            let exploitability = if plan.rivers == 0 { f64::NAN } else { s.exploitability(r, &board) / pot };
+            PlanResult { seconds, exploitability, distance: sum / weight }
+        })
+        .collect();
+    (pot, floor, results)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

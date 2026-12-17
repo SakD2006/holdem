@@ -1,0 +1,308 @@
+{
+  "checker": "audit_panel_claims/1",
+  "seats": [
+    "eic",
+    "methodology",
+    "domain",
+    "perspective",
+    "da"
+  ],
+  "unread": [],
+  "manuscript_sha256": "7f4cbc6da8d19dc59932821015210ae57cae1c872338ab2e55367fc18f1de1b5",
+  "items": [
+    {
+      "claim_id": "c001",
+      "seat": "domain",
+      "finding_id": "W1",
+      "text": "Per-round LBR values are given a meaning they do not have\n**Severity**: Major\n**Evidence Anchor**: text: §V-B \"since the strategy against itself breaks even, what LBR then wins is what that round alone gives away\"\n**Confidence**: 4, from working with LBR and restricted best responses in poker evaluation\n\nA best response that may deviate on one round can never win less than zero, because it can always copy the strategy. The negative flop values (-109, -10, -9 mbb/hand) therefore show only that LBR's check-down heuristic is a weak attacker on the flop. They do not show that the flop is sound, yet the paper writes \"close to unexploitable\" and \"play the flop close to soundly\". The per-round values are also not additive: -9 + 190 + 736 = 917, against 793 for postflop. So \"what that round alone gives away\" is a heuristic attribution, not a decomposition of exploitability.\n\nOn novelty, restricting LBR's deviations to a subset of rounds while it otherwise follows a fixed policy is a straightforward variant of Lisý and Bowling (2017), who already varied LBR's preflop behaviour and action sets. The paper should present per-round LBR as a diagnostic variant. It should state that each value is a lower bound on a round-restricted best response, and that a negative value is uninformative."
+    },
+    {
+      "claim_id": "c002",
+      "seat": "domain",
+      "finding_id": "W2",
+      "text": "An LBR restricted to the agent's own bet sizes cannot see the main weakness of abstraction-based agents\n**Severity**: Major\n**Evidence Anchor**: text: §V-B \"LBR uses the strategy's own bet sizes.\"\n**Confidence**: 4, from knowledge of the LBR results on ACPC agents\n\nMuch of the exploitability Lisý and Bowling found in competition agents came from LBR betting sizes the agents did not have, which exposed action translation. An LBR confined to the blueprint's sizes measures exploitability only inside the betting abstraction. This matters most before the turn, where real bets are still rounded by pseudo-harmonic mapping, and on the flop, which the paper calls sound.\n\nThe off-tree test (0.7x and 1.4x resizing by an attacker that unbalances itself) is acknowledged as weak and does not fill this gap. The headline claims about where the strategy leaks should say they hold within the betting abstraction. An LBR with the standard Lisý and Bowling action set (fold, call, pot, all-in) on the flop would address this directly."
+    },
+    {
+      "claim_id": "c003",
+      "seat": "methodology",
+      "finding_id": "W16",
+      "text": "Single training run and single evaluation seed per configuration\nMost results come from one seed and one training run per configuration. Variation between training runs, which differs from sampling noise in evaluation, is never estimated, so differences between blueprints mix training luck with real effects. The paper acknowledges this in its limitations. Remedy: for the central overfitting trend, train at least two further blueprints per length with independent streams and report the spread.\n**Severity**: Minor\n**Evidence Anchor**: text: Limitations, \"Most results come from one seed.\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c004",
+      "seat": "eic",
+      "finding_id": "W3",
+      "text": "Different sections measure different agents\nAdaptation and its safety cost are measured with river re-solving only at 100 big blinds; the Slumbot match uses the 200-big-blind blueprint with safe turn search and no adaptation; turn search is measured by LBR only at 100 big blinds. No single configuration is evaluated across all measures, so the paper reads in places as several studies sharing a code base. Remedy: add one table listing each agent configuration and the experiments that use it, and say plainly in the introduction which combinations remain unmeasured (the limitations already list some).\n**Severity**: Minor\n**Evidence Anchor**: text: Section VII-D \"and~\\ref{sec:results-safety} are for river re-solving\"\n**Confidence**: 4, cross-reading of experimental setups across Section VII"
+    },
+    {
+      "claim_id": "c005",
+      "seat": "perspective",
+      "finding_id": "W3",
+      "text": "The ethics section does not weigh what low cost changes about misuse, and offers no mitigations\n**Severity**: Major\n**Evidence Anchor**: text: §IX \"runs only inside its own game on a local network, with no real money and no connection to\"\n**Confidence**: 3 (practical and ethics judgment, not a poker-specific technical claim)\nThe defence rests on the agent running only in its own local game. However, the paper itself describes a client that turns an outside service's API (Slumbot's) into the agent's own server messages, so connecting to another site is a small adapter, not a barrier. Low cost and an open release are the paper's selling points, and they are exactly what lowers the barrier to bot use on real-money platforms: about 12 minutes of training on a consumer laptop, play level with Slumbot within a wide margin, and an adaptation layer whose largest gains come against weak, recreational-style opponents. The section should weigh this directly. Possible mitigations would make it proportionate: whether trained strategy files are distributed or only code, a licence restricting use on real-money sites, the agent's timing and sizing signatures relative to bot-detection practice, and a statement of the residual risk the authors accept. I am not asking the authors to withhold the code. I am asking that the release decision be argued."
+    },
+    {
+      "claim_id": "c006",
+      "seat": "perspective",
+      "finding_id": "W5",
+      "text": "The safety cost of adaptation is measured at one setting only, so no trade-off curve is available\n**Severity**: Minor\n**Evidence Anchor**: table: Table tab:safety (LBR against the Expert agent with notes, single cap 0.6 and dead zone 0.1 setting)\n**Confidence**: 3 (suggestion from robustness and exploitation work; feasibility judged from the paper's stated LBR costs)\nTable tab:tradeoff varies the cap and dead zone against win rates, but exploitability is measured only for the final setting. For readers from security and negotiation, the reusable product is the frontier between gain against flawed opponents and exposure to a knowing one: for example, does a cap of 0.15, which already earns half the gain against Caller, cost a fraction of the 9x exposure? Measuring LBR for two or three cap settings, using the batched Java LBR the paper already has, would turn a single cost figure into a design curve, and it would also give the restricted Nash response mentioned in future work a baseline to beat."
+    },
+    {
+      "claim_id": "c007",
+      "seat": "methodology",
+      "finding_id": "W12",
+      "text": "Win-rate multiples and adaptation contrasts given without intervals or pairing\nThe multiples carry no intervals. Rough bounds from the interval endpoints are 6.2–8.7 for Caller, 1.8–3.1 for Maniac, 3.2–5.6 for Chameleon, and 1.5–3.4 for the \"2.3×\" LBR multiple on Hard. The with/without-adaptation matches use \"the same seed\" but are compared without pairing; whether the deals stay common once play diverges is not stated. The ablations of single components are dismissed without numbers. Remedy: give intervals for the ratios (delta method or bootstrap), pair the matches where the arena allows, and tabulate the ablations.\n**Severity**: Minor\n**Evidence Anchor**: text: Section Opponent Adaptation results, \"Against the three opponents with large flaws the layer multiplies the win rate: by 7.3 against\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c008",
+      "seat": "da",
+      "finding_id": "M4",
+      "text": "The overfitting diagnosis lacks its in-abstraction leg for the strategies analysed: the evidence that training still improves play comes from a different (50-bucket) abstraction, and the rival explanation that earlier-street changes reshape river ranges is not separated, with one run per training length.\n\nSupply in-abstraction evidence for the 200-bucket runs (or soften \"overfits\" to \"grows more exploitable\"), and acknowledge the range-shift alternative or test it by holding flop and turn strategy fixed across river strategies.\n\n**Evidence Anchor**: text: Introduction \"even as it keeps beating less-trained versions\" and Sec. Where the Blueprint Leaks footnote \"These matches used the earlier 50-bucket abstraction.\""
+    },
+    {
+      "claim_id": "c009",
+      "seat": "domain",
+      "finding_id": "W4",
+      "text": "Endgame solving is not credited, and \"unsafe re-solving\" is attributed to the wrong source\n**Severity**: Minor\n**Evidence Anchor**: text: §IV-E \"This is unsafe re-solving~\\cite{brown2018}: it trusts the opponent's range.\"\n**Confidence**: 5, from knowledge of the subgame-solving literature\n\nSolving the river in real time from Bayesian ranges derived from the blueprint is Ganzfried and Sandholm's endgame solving (AAMAS 2015), used in Tartanian7 and Claudico. That work already showed that it improves on a bucketed blueprint river. It should be cited where river re-solving is introduced and in contribution 3. The term \"unsafe subgame solving\" and its analysis come from Brown and Sandholm 2017 (\\cite{brown2017safe}), not from the Libratus Science paper."
+    },
+    {
+      "claim_id": "c010",
+      "seat": "methodology",
+      "finding_id": "W8",
+      "text": "By-seat luck-adjusted Slumbot values are not zero-mean per seat\nThe control variate has expectation zero only over both seats. Per seat, Slumbot's self-play result in our seat has expectation equal to Slumbot's positional edge against itself, which is not zero in heads-up. The by-seat adjusted values (−116 and +197) are therefore not estimates of the agent's win rate in each seat. Their difference of 313 is biased by twice Slumbot's self-play button edge. The raw seat difference is only 6−(−64) = 70 ± 417. Inferring from the adjusted rows that the unsearched flop play matters most in the big blind is not supported. Remedy: centre the control per seat, for example by subtracting Slumbot's mean self-play result per seat, or interpret only the raw by-seat rows.\n**Severity**: Minor\n**Evidence Anchor**: text: Section Against Slumbot, \"By seat, the agent did better on the button ($+197\\pm266$) than\"\n**Confidence**: 4 (standard control-variate reasoning)"
+    },
+    {
+      "claim_id": "c011",
+      "seat": "domain",
+      "finding_id": "W5",
+      "text": "The seeding pitfall is presented as a contribution, though it is known in the parallel-RNG literature\n**Severity**: Minor\n**Evidence Anchor**: text: §I contribution 4 \"seeding parallel random number generators by combining a seed with a thread index makes streams that are shifted copies of each other\"\n**Confidence**: 4, from general knowledge of parallel pseudorandom generation\n\nCorrelated streams from naive seed and index combinations are a documented hazard. Splittable generators (including SplitMix's own split operation, from the paper cited) and counter-based generators (Salmon et al. 2011) exist for exactly this reason, and surveys such as L'Ecuyer et al. 2017 discuss it. The observation is useful as a reproducibility warning for game-AI evaluation. It should be framed that way, with credit, rather than as a research contribution in the abstract."
+    },
+    {
+      "claim_id": "c012",
+      "seat": "methodology",
+      "finding_id": "W5",
+      "text": "Code, configurations and per-table seeds not available at review\nThe Data and Code Availability statement is a placeholder: the repository is \"to be made public\". The Slumbot table points to a log and script \"in the repository\". Seeds are stated for Tables turn, deep and safety (seed 1) and tradeoff (seed 21). They are missing for Tables streets, resolve and adapt, which only says \"the same seed\", for the Slumbot match, and for the four pooled runs. The second \"way of drawing deals\" is not described. A reader therefore cannot regenerate any table now. Remedy: release a tagged version with one script per table before review completes, and list the seed and configuration for each table in its footnote or an appendix.\n**Severity**: Major\n**Evidence Anchor**: text: Data and Code Availability, \"(to be made public, with a\"\n**Confidence**: 5 (the placeholder is in the manuscript)"
+    },
+    {
+      "claim_id": "c013",
+      "seat": "domain",
+      "finding_id": "W6",
+      "text": "The convergence statement ignores imperfect recall and lock-free updates\n**Severity**: Minor\n**Evidence Anchor**: text: §IV-C \"occasional lost updates add little to the sampling noise~\\cite{recht2011}\"\n**Confidence**: 4, from knowledge of CFR convergence theory\n\nThe paper says the average strategy \"converges to an equilibrium\", citing Zinkevich 2007 and Lanctot 2009. Those guarantees assume perfect recall. The abstraction here forgets earlier buckets, and CFR's guarantees for imperfect-recall abstractions hold only for restricted classes (Lanctot et al. 2012, well-formed and skew well-formed games). Hogwild!'s analysis covers sparse stochastic gradient descent with convex objectives, not regret matching, so citing it supports an analogy rather than a result. Both statements should be reworded as empirical expectations about convergence in the abstract game."
+    },
+    {
+      "claim_id": "c014",
+      "seat": "methodology",
+      "finding_id": "W3",
+      "text": "Headline turn-search gain is for the unsafe variant, on the deal set with the highest baseline\nThe abstract and the conclusion present \"444\" as the reduction from turn search. Three problems follow.\n1. The deployed agent, including the one that played Slumbot, uses safe (Maxmargin) turn search. Its paired reduction on the same deals is 355±194.\n2. The 20,000 deals behind both numbers gave the highest of the four river-only baselines (513, against a pooled 332±58).\n3. A 444 reduction from the pooled baseline would put LBR well below zero. If the turn-search level of 69 on these deals is typical, the population reduction is nearer 332−69 ≈ 263 (unpaired margin about ±162). The paper itself says the level \"needs more deals\".\n\nThe paired estimate is unbiased only for the population of deals if this deal set was not chosen after its baseline was seen; the paper does not say. Remedy: quote the safe-variant figure, or both figures, in the abstract and conclusion. Add the paired difference on at least one other deal set, or state the deal-set selection rule.\n**Severity**: Major\n**Evidence Anchor**: text: Abstract, \"solving from the turn as well lowers it by another\"\n**Confidence**: 4 (follows from the paper's own numbers)"
+    },
+    {
+      "claim_id": "c015",
+      "seat": "da",
+      "finding_id": "M7",
+      "text": "The adaptation layer's net case is not made: against sound opponents it gains nothing and the paper itself calls it pure risk, its exploitability rises two- to nine-fold, and the stated Goal (not losing to opponents who punish adaptation) is tested only by a non-modelling switcher; the conclusion nonetheless says it costs little against sound opponents.\n\nReconcile the Goal and conclusion with Table tab:safety: either narrow the Goal, or add a test against an opponent that observes and exploits the layer, and drop \"costs little\" for sound opponents.\n\n**Evidence Anchor**: text: Sec. What Adaptation Costs in Safety \"so there it is pure risk\" and Sec. Problem Setting \"without losing to opponents who change\""
+    },
+    {
+      "claim_id": "c016",
+      "seat": "methodology",
+      "finding_id": "W6",
+      "text": "Evidence for the overfitting reading comes from a different abstraction\nThe diagnosis that \"the strategy overfits its card abstraction even as it keeps beating less-trained versions of itself\" combines two sets of measurements:\n- The LBR growth comes from 200-bucket strategies at 2×10^6, 2×10^7 and 6×10^7 iterations.\n- The head-to-head wins come from 50-bucket strategies, comparing 2×10^7 against 2×10^6 and 2×10^5.\n\nNo head-to-head result is given for the interval where the river leak grows most (2×10^7 to 6×10^7), or for the 200-bucket strategies at all. Each length is also a single training run. Remedy: play the 6×10^7 against the 2×10^7 200-bucket blueprint with duplicate deals. This is cheap at the paper's speeds.\n**Severity**: Minor\n**Evidence Anchor**: text: Section Where the Blueprint Leaks footnote, \"These matches used the earlier 50-bucket abstraction.\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c017",
+      "seat": "da",
+      "finding_id": "M5",
+      "text": "\"Richer river buckets do not help\" and \"the leak comes from bucketing itself\" generalise from one alternative feature at one bucket count, whose result is a null within the margin.\n\nRestrict the claim to the OCHS variant tested, or test at least one more bucket count or feature before stating the general mechanism.\n\n**Evidence Anchor**: text: Abstract \"and richer river buckets do not help\" and Sec. Fixing the River \"359, 635 and 695~\\mbb{} at the three training lengths\""
+    },
+    {
+      "claim_id": "c018",
+      "seat": "domain",
+      "finding_id": "W10",
+      "text": "Related work and positioning are uneven in places\n**Severity**: Minor\n**Evidence Anchor**: text: Abstract \"Superhuman poker agents compute approximate equilibria on large clusters and do not adapt to opponents.\"\n**Confidence**: 4, from knowledge of the history of poker agents\n\nThe paper itself says that Pluribus has no equilibrium guarantee and trained on one 64-core server, which contradicts the abstract's opening sentence. DeepStack is discussed but missing from Table I. \"The only one that adapts\" holds only within that table: implicit-modelling agents competed in the ACPC (Bard et al. 2013). Slumbot is cited through its 2013 workshop paper, although the opponent faced is the 2018 agent."
+    },
+    {
+      "claim_id": "c019",
+      "seat": "eic",
+      "finding_id": "W1",
+      "text": "Code and data availability is a placeholder\nThe reproducibility claims (\"commands and seeds behind every result\") depend on a repository that the statement says is still to be made public, with no fixed release or archive identifier. IEEE Access referees will expect working access at submission. Remedy: make the repository public, tag the release used for the paper, and preferably deposit an archived snapshot with a DOI, including the strategy files or the exact commands to regenerate them.\n**Severity**: Major\n**Evidence Anchor**: text: Data and Code Availability \"\\pending{https://github.com/SakD2006/holdem (to be made public, with a\"\n**Confidence**: 5, direct reading of the statement and Access submission policy"
+    },
+    {
+      "claim_id": "c020",
+      "seat": "eic",
+      "finding_id": "W9",
+      "text": "Length and density\nAt about ten thousand words with five contributions and many tables, the paper is long for a regular article. Several passages (the Over-folder history, the earlier simulation-based layer, the first 1,000-hand Slumbot match, the parameter grid) could move to supplementary material without loss, which would make the main line easier to follow.\n**Severity**: Minor\n**Evidence Anchor**: text: Section I \"Our contributions are:\"\n**Confidence**: 3, editorial judgment of length against typical Access regular articles"
+    },
+    {
+      "claim_id": "c021",
+      "seat": "da",
+      "finding_id": "M8",
+      "text": "The three parts of the title are evaluated on different agents: adaptation and its safety on a river-only, 100 bb agent; safe turn search by LBR at 100 bb; Slumbot at 200 bb with turn search and no adaptation. No single configuration is both LBR-measured and matched, so the paper reads as adjacent results rather than one argument about one agent.\n\nState in the introduction which configuration each claim concerns, and either measure the Slumbot configuration with LBR at 200 bb or present the parts explicitly as separate studies.\n\n**Evidence Anchor**: text: Sec. Limitations \"but have not measured turn search or adaptation there with LBR\""
+    },
+    {
+      "claim_id": "c022",
+      "seat": "methodology",
+      "finding_id": "W14",
+      "text": "Compute figures do not reconcile\n12.3 hours on 12 cores over 20,000 deals is about 26.6 core-seconds per deal. The text gives \"about 10 core-seconds per hand\" and \"19.5\" per deal for the old solver, which implies about 9 hours. Table compute reports a 12-minute training time labelled 100 bb. The strongest blueprint, the one that played Slumbot, is the 200 bb tree: 263 s + 9 min ≈ 13.4 min, or about 2.7 core-hours, while Table positioning gives 2.4 core-hours for both depths. The 2×10^5 iterations per second in the abstract and conclusion was measured at 50 buckets. Remedy: say whether core-seconds means CPU time or wall time × cores, and give the cost of the 200 bb configuration separately.\n**Severity**: Minor\n**Evidence Anchor**: text: Section Searching From the Turn, \"The run with it took 12.3~hours on twelve cores, about 10 core-seconds\"\n**Confidence**: 3"
+    },
+    {
+      "claim_id": "c023",
+      "seat": "methodology",
+      "finding_id": "W7",
+      "text": "Absence-of-evidence statements phrased as no cost\nSeveral statements turn an interval that includes zero into a finding of no cost, though each interval allows a cost of practical size:\n- \"Doubling the stacks therefore costs no measurable strength\": the 395−332 difference has an unpaired margin of about ±120, so a cost of up to about 180 mbb/hand is not ruled out.\n- \"Safe re-solving ... costs no measurable strength\": 89±191, so up to 280.\n- \"Richer river buckets do not help\": one OCHS variant, compared without pairing.\n- Adaptation \"costs little against sound ones\": for example Over-folder −7±13 and Hard −17±16.\n\n\"No measurable\" is literally accurate. But the limitations, abstract and conclusion use these statements to justify design choices, with no equivalence margin. Remedy: report each difference with its interval, and either pre-state a smallest effect of interest or soften the claims to \"not distinguishable at this sample size\".\n**Severity**: Minor\n**Evidence Anchor**: text: Section A Deeper Game, \"Doubling the stacks therefore costs no measurable\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c024",
+      "seat": "methodology",
+      "finding_id": "W13",
+      "text": "Seeding-pitfall margins are not like for like, and the scope of the old generator is unclear\nThe flawed result is given as a margin across eight seeds (17.7±4.6 bb/100). The corrected one is a per-seed margin (±36 each). Pooled over eight runs, the corrected margin would be about ±12.7, which implies the old margins were understated about 2.8-fold. The paper does not say whether MCCFR training threads used the same seeding, which would affect the blueprints. Nor does it say whether the 50-bucket head-to-head matches predate the fix. Remedy: give the pooled corrected value with its margin, and state which experiments and trained artefacts were regenerated after the fix.\n**Severity**: Minor\n**Evidence Anchor**: text: Section A Pitfall in Seeding Parallel Generators, \"appeared to win $17.7\\pm4.6~\\bbh$ across eight\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c025",
+      "seat": "da",
+      "finding_id": "M6",
+      "text": "Slumbot result is framed as parity (\"level\") although the interval spans a loss of about 143 to a win of about 223 mbb/hand; the adjustment flips the sign and only the adjusted value is in the abstract, and Table 1 sets it beside far tighter published results.\n\nDescribe the match as inconclusive in the abstract, report raw and adjusted together, say whether the adjustment was chosen before the match, and keep the positioning table from implying ranking.\n\n**Evidence Anchor**: text: Abstract \"laptop agent is level within the margin\""
+    },
+    {
+      "claim_id": "c026",
+      "seat": "methodology",
+      "finding_id": "W10",
+      "text": "Excluded Slumbot hands and the stopping rule are underspecified\n\"At most nine\" hands were excluded, and the exact count is not given. Network failures and pauses are said to be independent of the cards. But a cut-off is more likely in long hands that reach turn search, which take seconds per decision, so these exclusions may depend on the hand. The one rejected-action hand is untraced. The worst case is small but not negligible against the interval: nine hands × 200 bb / 30,000 ≈ 60 mbb/hand. The paper also does not say whether 30,000 hands was fixed in advance or reached by monitoring the running interval of Fig. slumbot. Remedy: report the exact count, each excluded hand's pot and street at cut-off, a sensitivity analysis scoring them as worst-case or forfeits, and the stopping rule.\n**Severity**: Minor\n**Evidence Anchor**: text: Section Against Slumbot, \"At most nine hands were cut\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c027",
+      "seat": "methodology",
+      "finding_id": "W9",
+      "text": "Control-variate coefficient fixed at 1\nSubtracting Y with coefficient 1 reduces variance by 2ρ−1, about 22%. The regression coefficient β = Cov(X,Y)/Var(Y) ≈ 0.61 would reduce it by ρ² ≈ 37%, narrowing the interval from ±183 to about ±165 at no cost; β can be estimated by cross-fitting to stay unbiased. Remedy: report the β-adjusted estimate as a sensitivity check.\n**Severity**: Minor\n**Evidence Anchor**: text: Section Against Slumbot, \"Subtracting it hand by hand is a control\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c028",
+      "seat": "domain",
+      "finding_id": "W9",
+      "text": "\"Bucketing itself\" is concluded from a single alternative abstraction\n**Severity**: Minor\n**Evidence Anchor**: text: §VIII Fixing the River \"The leak does not come from what a bucket knows, but from bucketing itself\"\n**Confidence**: 3, from familiarity with river abstraction studies\n\nOnly OCHS with eight clusters was tried, at the same 200 buckets, under imperfect recall. Neither more buckets nor perfect-recall river features were tested. The data support \"this richer feature did not reduce the leak\". They do not support a general claim about bucketing, and the abstract's phrase \"richer river buckets do not help\" should be narrowed in the same way."
+    },
+    {
+      "claim_id": "c029",
+      "seat": "methodology",
+      "finding_id": "W2",
+      "text": "100-big-blind column of Table deep appears to reuse measurements from a different configuration\nTable deep's caption says \"River Re-solving With 200 Iterations\". Its 100 bb Flop (−9) and Turn (190) entries are identical to the 6×10^7 row of Table streets, which measures the blueprint with river buckets and no re-solving. When LBR deviates only on the turn, the agent still plays the river, so a bucketed river and a re-solved river should give different turn-only values. Exact equality of both cells is unlikely unless the values were carried over. Two claims depend on these cells. The first is \"Every round is within error of the 100-big-blind strategy\". The second, in Section Fixing the River, is \"The remaining exploitability is mostly on the turn\". Remedy: state the provenance of each cell, and if they were carried over, re-measure flop-only and turn-only LBR against the 100 bb blueprint with river re-solving.\n**Severity**: Major\n**Evidence Anchor**: table: Table~\\ref{tab:deep}, 100 big blinds column, rows Flop and Turn, compared with Table~\\ref{tab:streets} row 6x10^7\n**Confidence**: 3 (values could coincide, but two identical cells under a configuration change need explanation)"
+    },
+    {
+      "claim_id": "c030",
+      "seat": "perspective",
+      "finding_id": "W2",
+      "text": "Evaluation cost, the dominant wall-clock cost, is left out of the cost accounting\n**Severity**: Minor\n**Evidence Anchor**: text: §VII-I \"What the numbers show is that the full pipeline, including\"\n**Confidence**: 4 (budgeting compute for replication is my core interest; the figures are taken from the paper itself)\nThe sentence claims that the whole pipeline, diagnosis included, fits on a student's hardware, but Table tab:compute and the \"three cents\" figure cover only abstraction and blueprint training (about 12 minutes). The diagnosis is what costs time, as the paper's own figures show: the turn-search LBR run took 12.3 hours on twelve cores, a 100,000-deal run would take about 28 hours, and the 30,000-hand Slumbot match at about 775 hands an hour is roughly 39 hours. All of these still run on one laptop, so the claim survives, but a replicating group needs the total. Remedy: add an \"evaluation\" block to the compute table (LBR per 100,000 deals with and without turn search, Slumbot match hours, arena throughput) and a single total for reproducing the paper's tables."
+    },
+    {
+      "claim_id": "c031",
+      "seat": "methodology",
+      "finding_id": "W4",
+      "text": "Round-restricted LBR read as evidence of soundness and as an additive decomposition\nContribution 2 and Section Where the Blueprint Leaks conclude that the flop is played \"close to soundly\", \"close to unexploitable at every length\". But LBR wins −109±75 on the flop at 2×10^6 iterations. A best responder cannot lose against a strategy that breaks even against itself, so this shows that the flop-only responder is weak. Its flop win probabilities are sampled, its valuation is check-down, and it values bets without opponent raises. A value near zero from a weak responder bounds flop exploitability only from below and says little about soundness.\n\nThe text also states that what LBR wins on one round is \"what that round alone gives away\". The three single-round values (−9 + 190 + 736 = 917) do not add up to the postflop value (793), so the per-round figures are interacting lower bounds, not shares. Remedy: describe flop results as \"no leak found by this responder\". Report the flop sample size used for win probabilities. Ideally, add a stronger flop responder, such as LBR with more samples or a few-step lookahead, before calling the flop sound.\n**Severity**: Major\n**Evidence Anchor**: text: Introduction, contribution 2, \"restricted to one betting round shows that our strategies play the flop close to soundly while\"\n**Confidence**: 4 (LBR is a lower bound by construction)"
+    },
+    {
+      "claim_id": "c032",
+      "seat": "da",
+      "finding_id": "M2",
+      "text": "Adaptation settings (cap, dead zone, earlier situational design) were chosen on the same opponents and seed whose results are then reported as the agent's performance; the reported row is the tuning run itself, so the gains are optimistically selected. field_norm_boundary: settings chosen by comparing results must be evaluated on held-out data (Cawley and Talbot 2010, JMLR 11, selection bias in performance evaluation). evidence_crossing_rationale: Table tab:adapt reproduces the selected Table tab:tradeoff row exactly, with no fresh seed or opponent.\n\nRe-run the chosen setting on a fresh seed, ideally also against at least one opponent not used during design, and report those numbers as the headline.\n\n**Evidence Anchor**: text: Table tab:tradeoff footnote \"The last row is the agent of\" and Sec. Opponent Adaptation \"all with the same seed\" and \"Earlier versions without situational fold rates shoved all-in\""
+    },
+    {
+      "claim_id": "c033",
+      "seat": "eic",
+      "finding_id": "W6",
+      "text": "The Hard result is not reflected where the adaptive claims are summarised\nAgainst Hard, the one sound opponent that itself adapts, the adaptive agent wins about half what the blueprint wins over 60,000 hands, which is the most realistic test of the layer. The conclusion's \"costs little against sound ones in play\" should mention it.\n**Severity**: Minor\n**Evidence Anchor**: table: Table~\\ref{tab:adapt}, row \"Hard (60\\,000 hands)\"\n**Confidence**: 4, reading of Table~\\ref{tab:adapt} against the conclusion"
+    },
+    {
+      "claim_id": "c034",
+      "seat": "eic",
+      "finding_id": "W2",
+      "text": "The Slumbot result is framed beside results it cannot be compared with\nThe abstract ends on the Slumbot match, and the positioning table lists it in the same column as ReBeL, Supremus and AlphaHoldem, whose intervals are far narrower. The body says the interval cannot separate the agent from any of them, but a reader of the abstract and table alone may take \"level\" as parity with Slumbot. Remedy: state in the abstract that the match is too short to separate a level result from published wins or from a moderate loss, and give the paired LBR improvements, not the Slumbot number, as the headline evidence.\n**Severity**: Major\n**Evidence Anchor**: text: Abstract \"laptop agent is level within the margin\"\n**Confidence**: 4, editorial reading of claims against reported intervals"
+    },
+    {
+      "claim_id": "c035",
+      "seat": "eic",
+      "finding_id": "W8",
+      "text": "Funding and acknowledgment statements still contain placeholders\nThe funding footnote and the AI-use acknowledgment both carry red placeholder text asking the authors to complete or adjust them. The AI disclosure itself is present and reasonably specific, which meets the intent of Access policy once finalised.\n**Severity**: Minor\n**Evidence Anchor**: text: Acknowledgment \"\\pending{Adjust this statement to match actual use; add anyone\"\n**Confidence**: 5, direct reading of the source"
+    },
+    {
+      "claim_id": "c036",
+      "seat": "methodology",
+      "finding_id": "W1",
+      "text": "Adaptation parameters tuned and evaluated on the same opponents and seed\nThe footnote of Table tradeoff states that its last row is the agent of Table adapt, and the Caller, Maniac, Chameleon, Over-folder, Solid and Simulation cells are numerically identical in both tables. The cap and dead zone were therefore chosen on the same opponents, the same seed (21) and the same 20,000-hand runs that are then reported as the evaluation. The dead zone is explicitly motivated by \"recovering\" Over-folder, Solid and Simulation. Many other constants were set the same way, and the text mentions earlier versions that lost:\n- the n/(n+20) shrinkage\n- the h/(h+30) ramp\n- 0.25P\n- the price thresholds 0.25 and 0.4\n- the baselines 0.27 and 0.55\n\nThe reported gains (\"2.4 to 7.3\", \"stays within error\") are in-sample. Minimum remedy: re-run the chosen configuration on fresh seeds and report those numbers as the evaluation. Stronger remedy: add at least one held-out opponent not used during development, or a held-out parameterisation of the existing ones, such as a Maniac at a different aggression rate.\n**Severity**: Major\n**Evidence Anchor**: text: Table tradeoff footnote, \"The last row is the agent of\"\n**Confidence**: 5 (tables can be compared cell by cell)"
+    },
+    {
+      "claim_id": "c037",
+      "seat": "domain",
+      "finding_id": "W8",
+      "text": "The safety test measures excess over a 200-iteration solution, on one subgame, and is then reported as a bound\n**Severity**: Minor\n**Evidence Anchor**: table: Table VII (tab:safe), Worst hand and Over the true range columns\n**Confidence**: 4, from knowledge of safe-solving evaluation\n\nSafe re-solving guarantees no more exploitability than the blueprint. It does not guarantee closeness to equilibrium, and here a(c) was replaced by best-response values against a 200-iteration solve with the true range. The phrase \"win at most 0.11 big blinds more than at equilibrium\" in contribution 3 reads as a general bound, but it comes from one board, one line and one constructed belief. It should be worded as a single illustrative case."
+    },
+    {
+      "claim_id": "c038",
+      "seat": "perspective",
+      "finding_id": "W1",
+      "text": "The reusable lessons beyond poker are asserted in one line and never worked out\n**Severity**: Major\n**Evidence Anchor**: text: §IX Ethics and Broader Impact \"The methods also apply to other settings with hidden information\"\n**Confidence**: 4 (my own field is the claimed target domain: negotiation and security games)\nThe only statement of transfer sits in the ethics section, with no assumptions and no argument. What actually carries over is specific and worth stating. (a) Stage-restricted best response requires a stage structure and a cheap local responder. (b) The gain-differencing rule (observed minus believed valuation, Eq. gain) applies wherever the decision model is known to be biased. (c) Overfitting to an abstraction, here card buckets, appears whenever a fixed state aggregation meets an opponent with finer information. Each also has a limit outside poker: in security games the defender usually commits to a strategy, the attacker observes it, and payoffs are not zero-sum, so neither the equilibrium guarantee nor LBR's break-even argument applies directly. Minimum remedy: delete or soften the sentence. Stronger and more valuable: a short discussion subsection naming the two or three transferable mechanisms, the assumptions each needs (two-player zero-sum, stage structure, observable public actions), and one concrete adjacent-domain example. Relevant points of contact include Stackelberg security games (for example the work of Tambe and colleagues) and repeated-negotiation agents with opponent modeling (for example the ANAC competition literature), which the related-work section does not touch."
+    },
+    {
+      "claim_id": "c039",
+      "seat": "eic",
+      "finding_id": "W7",
+      "text": "\"Every component is checked against published values\" is slightly too strong\nThe Leduc game value in Table~\\ref{tab:validation} has no published source, as its footnote admits. Remedy: say \"checked against published or independently computed values\".\n**Severity**: Minor\n**Evidence Anchor**: text: Section I \"every component is checked against\"\n**Confidence**: 5, direct comparison with the table footnote"
+    },
+    {
+      "claim_id": "c040",
+      "seat": "da",
+      "finding_id": "M3",
+      "text": "Headline turn-search gain (444) is for unsafe search, while the playing agent uses safe search (355±194); the baseline run is the highest of four river-re-solving measurements, so part of the paired gain may be regression from a high baseline. Abstract and conclusion attribute the larger number to the agent that plays.\n\nLead with the safe-search paired difference and its interval for the deployed agent; note the baseline sample's position among the four runs, or repeat the paired comparison on a second deal set.\n\n**Evidence Anchor**: text: Abstract \"solving from the turn as well lowers it by another\" and Sec. Searching From the Turn \"$243\\pm97$, $325\\pm98$, $395\\pm154$ and\" and Table tab:turn \"Difference from river, deal by deal & $-355\\pm194$\""
+    },
+    {
+      "claim_id": "c041",
+      "seat": "da",
+      "finding_id": "M1",
+      "text": "Abstract's adaptation gains are selected: Over-folder, a deliberately flawed opponent, is excluded from \"two to seven\" (its win rate falls), and Chameleon, a fixed-schedule switcher that never observes the agent, is presented as an opponent that punishes adaptation.\n\nState the result for all four flawed opponents including Over-folder; describe Chameleon as a fixed-schedule style switcher, not an adversary to adaptation.\n\n**Evidence Anchor**: text: Abstract \"multiplies the win rate by two to seven against flawed\" and Table tab:adapt \"Over-folder & $45\\pm9$ & $38\\pm9$\" and \"including one that switches style to punish adaptation\""
+    },
+    {
+      "claim_id": "c042",
+      "seat": "domain",
+      "finding_id": "W7",
+      "text": "The Maxmargin gadget is normalised differently from the published one\n**Severity**: Minor\n**Evidence Anchor**: equation: Eq. (10), margin m(c) divided by M(c)\n**Confidence**: 3, from familiarity with Maxmargin formulations, without having seen the implementation\n\nMoravčík et al. and Brown and Sandholm define margins in counterfactual-value units. Dividing by the agent's compatible weight M(c) keeps the sign of each margin, so the non-negativity condition that safety needs is unaffected. It does change which hands bind the max-min objective, though, so the gadget is a variant. It should be labelled as one, and the statement that the believed range \"plays no part\" should be justified for this normalisation."
+    },
+    {
+      "claim_id": "c043",
+      "seat": "eic",
+      "finding_id": "W4",
+      "text": "\"Only one that adapts\" overstates the positioning\nThe positioning claims the agent is the only one in Table I that adapts to opponents, but adaptation was off in the only external benchmark, makes the agent two to nine times easier to exploit, and was evaluated only against opponents the authors wrote. The claim is literally true of the table but invites a comparison the evidence does not support. Remedy: qualify it (\"the only one with an optional adaptation layer, evaluated against synthetic opponents\").\n**Severity**: Minor\n**Evidence Anchor**: text: Section II-F \"it is the only one that adapts to opponents\"\n**Confidence**: 4, comparison of the claim with Tables~\\ref{tab:adapt} and~\\ref{tab:safety}"
+    },
+    {
+      "claim_id": "c044",
+      "seat": "methodology",
+      "finding_id": "W11",
+      "text": "Deals versus hands inconsistency, and pooled run sizes not stated\nSection Where the Blueprint Leaks says each value uses \"100,000 deals (200,000 hands)\". The footnote of Table resolve gives \"100,000 hands per value\" for a table whose bucket columns (276, 736, 479, 793) are the same measurements. One of the two is wrong, and the precision of the re-solved columns depends on which. The sizes of the four pooled runs have to be reverse-engineered from their margins (50k, 50k, 20k and 20k deals by my reconstruction). Remedy: correct the unit, and list the deals, seed and drawing method for each pooled run.\n**Severity**: Minor\n**Evidence Anchor**: text: Table resolve footnote, \"iterations; 100\\,000 hands per value.\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c045",
+      "seat": "perspective",
+      "finding_id": "W4",
+      "text": "Core poker terms are not glossed for a broad engineering readership\n**Severity**: Minor\n**Evidence Anchor**: absence: §III Problem Setting — expected a short gloss of the betting rounds (preflop, flop, turn, river), button and big blind, range, limp and check-down; checked §III, Table tab:notation, §II-D, §V-B and §VII-H\n**Confidence**: 4 (I read as a non-poker specialist)\nThe units (bb/100, mbb/hand) and exploitability are defined carefully, but the structure of a hand is not. A reader outside poker cannot tell that the river is the last of four betting rounds with one card dealt, or why acting first after the flop matters in the seat analysis. Three or four sentences in §III, or a few rows added to the notation table, would make Sections IV to VII readable to IEEE Access's general audience."
+    },
+    {
+      "claim_id": "c046",
+      "seat": "methodology",
+      "finding_id": "W15",
+      "text": "Row-maximum margins in Table streets hide the precision of each cell\nTable streets reports one margin per row, the largest. A reader cannot tell which per-round differences are resolved, for example turn 220 against 190, or flop −109 against −10. Remedy: give each cell its own interval, as Tables resolve and deep do. Where the three training lengths share deals, add paired differences between lengths.\n**Severity**: Minor\n**Evidence Anchor**: text: Table streets footnote, \"Margins are the largest 95\\% interval in each row.\"\n**Confidence**: 4"
+    },
+    {
+      "claim_id": "c047",
+      "seat": "eic",
+      "finding_id": "W5",
+      "text": "Abstract wording on adaptation is looser than the results\nThe abstract says the layer multiplies the win rate \"against flawed opponents\", but against Over-folder, one of the four flawed opponents, it does not (38 against 45 bb/100); the introduction correctly says \"the three with large flaws\". The abstract also says it stays close to the blueprint against sound ones, while against Hard it loses about 17 bb/100.\n**Severity**: Minor\n**Evidence Anchor**: text: Abstract \"multiplies the win rate by two to seven against flawed\"\n**Confidence**: 5, direct comparison with Table~\\ref{tab:adapt}"
+    },
+    {
+      "claim_id": "c048",
+      "seat": "domain",
+      "finding_id": "W3",
+      "text": "Safety claims are stated for the deployed agent, but only the turn solution is safe\n**Severity**: Major\n**Evidence Anchor**: text: §XI Conclusion \"with a Maxmargin gadget the turn solution keeps the hands a wrong belief leaves out close to their equilibrium values\"\n**Confidence**: 5, from familiarity with Burch et al. 2014, Moravčík et al. 2016 and Brown and Sandholm 2017\n\nSafe nested solving guarantees safety for the whole agent only if every nested re-solve is itself safe, or uses values consistent with the parent solution. In the deployed agent, the river is re-solved unsafely, from ranges the turn solution implies and with the full blueprint bet sizes. A river subgame solved against a wrong belief can still be exploited, and Table VII does not measure the river re-solve at all. In addition, a(c) is computed over the blueprint's full tree, while the turn subgame's river keeps four actions. So even the turn guarantee holds only with respect to a different action abstraction.\n\nThe Limitations section admits both points. The abstract, contribution 3, the conclusion, and the sentence \"Safe re-solving is therefore the default\", however, present safety without these conditions. The fix is to scope every safety statement to \"the turn solution, within its subgame abstraction\". The stronger fix is to make the river re-solve safe as well, using the turn solution's counterfactual values as a(c), as in Libratus-style nested solving."
+    },
+    {
+      "claim_id": "c049",
+      "seat": "perspective",
+      "finding_id": "W6",
+      "text": "The decision times that underpin the \"plays on a laptop\" claim come from a small, single-opponent sample\n**Severity**: Minor\n**Evidence Anchor**: text: Table tab:compute footnote \"decision times over 60 hands against the Solid bot\"\n**Confidence**: 3 (latency matters for real-time deployment in my field; I do not judge the solver internals)\nTurn search time depends on range width and on how many off-tree bets force a re-solve, and the Slumbot match (200 bb, varied sizes) is the setting where this would show. Reporting the decision-time distribution from the 30,000-hand Slumbot log, which already exists, would make the per-decision figures representative. A note that the 12 cores are fully occupied during a turn decision would also help: the laptop cannot do much else while it plays."
+    }
+  ]
+}

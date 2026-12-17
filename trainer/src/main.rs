@@ -59,6 +59,10 @@ const USAGE: &str = "usage:
   trainer river-features --abstraction FILE --out FILE [--samples N] [--start I] [--bands 100]
               [--tree deep|shallow] [--threads T] [--seed S]
                  (each river-data situation's ranges by strength band, rebuilt from the seed)
+  trainer sample-check --abstraction FILE [--plans 48x100,12x400] [--reference 1000] [--samples N]
+              [--net FILE] [--jobs J] [--threads T] [--tree deep|shallow] [--seed S]
+                 (turn solves visiting some river cards an iteration, RIVERSxITERATIONS, against all 48;
+                 0 rivers: the network values the river)
   trainer net-check --abstraction FILE --net FILE [--samples N] [--iterations K] [--tree deep|shallow]
               [--threads T] [--seed S]
                  (turn search with the river network against exact turn search, situation by situation)";
@@ -97,6 +101,9 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     if command == "river-features" {
         return river_features(&options);
+    }
+    if command == "sample-check" {
+        return sample_check(&options);
     }
     if command == "net-check" {
         return net_check(&options);
@@ -190,6 +197,66 @@ fn river_features(options: &HashMap<String, String>) -> Result<(), String> {
         Path::new(out),
     )
     .map_err(io)
+}
+
+fn sample_check(options: &HashMap<String, String>) -> Result<(), String> {
+    use holdem_trainer::holdem::value::{check_sampling, SolvePlan};
+    let source = options.get("abstraction").ok_or("--abstraction is required")?;
+    let abstraction =
+        Arc::new(Abstraction::load(Path::new(source)).map_err(|e| format!("could not read {source}: {e}"))?);
+    let tree_name = options.get("tree").map_or("deep", String::as_str);
+    let tree = Tree::by_name(tree_name).ok_or(format!("unknown tree {tree_name}: use shallow or deep"))?;
+    let game = Holdem::with_tree(abstraction, tree);
+    let plans: Vec<SolvePlan> = options
+        .get("plans")
+        .map_or("48x100,12x400", String::as_str)
+        .split(',')
+        .map(|p| {
+            let (r, i) = p.split_once('x')?;
+            let plan = SolvePlan { rivers: r.parse().ok()?, iterations: i.parse().ok()? };
+            ((plan.rivers == 0 || 48 % plan.rivers == 0) && plan.iterations > 0).then_some(plan)
+        })
+        .collect::<Option<_>>()
+        .ok_or("--plans takes RIVERSxITERATIONS, with a divisor of 48 rivers")?;
+    let net = match options.get("net") {
+        Some(path) => Some(
+            holdem_trainer::holdem::net::ValueNet::load(Path::new(path))
+                .map_err(|e| format!("could not read {path}: {e}"))?,
+        ),
+        None => None,
+    };
+    if net.is_none() && plans.iter().any(|p| p.rivers == 0) {
+        return Err("plans with 0 rivers need --net".into());
+    }
+    let samples = number(options, "samples", 100)? as usize;
+    let reference = number(options, "reference", 1000)? as usize;
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get()) as u64;
+    // Situations at a time, and threads for each solve.
+    let jobs = number(options, "jobs", cores)? as usize;
+    let threads = number(options, "threads", 1)? as usize;
+    let seed = number(options, "seed", 7)?;
+    println!("index pot_bb rivers iterations seconds exploitability_pot distance");
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.max(1) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if i >= samples {
+                    break;
+                }
+                let (pot, floor, results) = check_sampling(&game, i, seed, reference, &plans, net.as_ref(), threads);
+                let mut lines = format!("{i} {pot:.1} 48 {reference} nan {floor:.6} 0\n");
+                for (p, r) in plans.iter().zip(&results) {
+                    lines += &format!(
+                        "{i} {pot:.1} {} {} {:.3} {:.6} {:.5}\n",
+                        p.rivers, p.iterations, r.seconds, r.exploitability, r.distance
+                    );
+                }
+                print!("{lines}");
+            });
+        }
+    });
+    Ok(())
 }
 
 fn net_check(options: &HashMap<String, String>) -> Result<(), String> {
